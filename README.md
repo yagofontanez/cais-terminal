@@ -2,15 +2,16 @@
 
 [Português](README.pt-BR.md)
 
-A macOS terminal for working on many projects in one window, with Claude Code built in.
+A macOS terminal for working on many projects in one window, with Claude Code and opencode built in.
 
 ![Cais start screen](docs/home.jpg)
 
-- Every project keeps its own tabs, splits and Claude conversations, and they come back when you reopen the app
-- The sidebar shows which Claude is working, waiting for you or done
-- Claude's conversations are drawn by Cais: readable answers, diffs, and permissions and questions you answer with a click
+- Every project keeps its own tabs, splits and conversations, and they come back when you reopen the app
+- Start each conversation with Claude Code or opencode
+- The sidebar shows which conversation is working, waiting for you or done
+- Conversations are drawn by Cais: readable answers, diffs, and permissions and questions you answer with a click
 - Attach images, PDFs and other files: drag them in, paste them or use the clip button
-- Type `/` for Claude's commands, skills and plugins
+- Type `/` for the agent's commands, skills and plugins
 - Eight themes, light and dark, and a color for each project
 - Spotify player that works with free accounts
 
@@ -18,7 +19,8 @@ The interface is in Brazilian Portuguese for now.
 
 ## Build
 
-You need macOS, [Rust](https://rustup.rs), Node.js and pnpm. [Claude Code](https://code.claude.com/docs) is optional.
+You need macOS, [Rust](https://rustup.rs), Node.js and pnpm. [Claude Code](https://code.claude.com/docs) and
+[opencode](https://opencode.ai) are optional.
 
 ```sh
 git clone https://github.com/yagofontanez/cais-terminal.git
@@ -41,7 +43,7 @@ that swaps it in and reopens. If you move the repository, install by hand once.
 | ⌘1 to ⌘9 | Go to a project |
 | ⌘N | Project start screen: begin a conversation, or run a command with `!` |
 | ⌘Y | Earlier conversations in the project |
-| ⌘J | Go to the Claude that needs you |
+| ⌘J | Go to the conversation that needs you |
 | ⌘T | New terminal |
 | ⌘D, ⇧⌘D | Split right, down |
 | ⌥⌘ arrows | Move between splits |
@@ -73,11 +75,15 @@ To add a theme, add an entry to `THEMES` in `src/theme.ts`. The tests check that
 Rust (Tauri 2, portable-pty) runs the processes. React and xterm.js draw the interface.
 
 Each Claude tab runs `claude` in the project folder with its own conversation ID, resumed with `--resume` when the app
-reopens. It runs without a
-terminal and exchanges JSON messages with Cais, which draws the conversation. The button in the header moves the same
+reopens. It runs without a terminal and exchanges JSON messages with Cais, which draws the conversation. The button in the header moves the same
 conversation to Claude's own terminal interface and back; there, its status comes from hooks passed with `--settings`.
-Cais never changes your Claude settings, and asks before running Claude in a folder it does not trust yet. Projects and tabs
-are saved in `~/Library/Application Support/dev.cais.terminal/state.json`.
+Cais never changes your Claude settings, and asks before running Claude in a folder it does not trust yet.
+
+opencode tabs run `opencode acp`, which speaks the [Agent Client Protocol](https://agentclientprotocol.com). Models, agents
+and permissions come from your opencode configuration; by default opencode edits files and runs commands without asking.
+In its own terminal interface, opencode does not report whether it is working or waiting.
+
+Projects and tabs are saved in `~/Library/Application Support/dev.cais.terminal/state.json`.
 
 The player controls the Spotify app through AppleScript, with no login or API key. macOS asks for the Automation
 permission the first time.
@@ -85,7 +91,8 @@ permission the first time.
 | Path | What it does |
 | --- | --- |
 | `src-tauri/src/pty.rs` | Processes, output flow, status and notifications |
-| `src-tauri/src/chat.rs`, `src/chat.ts` | Conversations: the Claude process and its messages |
+| `src-tauri/src/chat.rs`, `src/chat.ts` | Conversations: the agent process and Claude's messages |
+| `src-tauri/src/opencode.rs`, `src/opencode.ts` | The same for opencode |
 | `src/Conversation.tsx`, `src/Composer.tsx`, `src/attachments.ts` | How a conversation looks, writing, attachments |
 | `src-tauri/src/claude.rs` | Hooks, history and slash commands |
 | `src-tauri/src/spotify.rs`, `update.rs` | Spotify, in-app update |

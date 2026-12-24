@@ -4,13 +4,14 @@
 
 ![Tela inicial do Cais](docs/home.jpg)
 
-Terminal para trabalhar em vários projetos na mesma janela, com o Claude Code integrado.
+Terminal para trabalhar em vários projetos na mesma janela, com o Claude Code e o opencode integrados.
 
 Rust (Tauri 2, portable-pty) cuida dos processos; React e xterm.js cuidam da interface.
 
 ## Rodar
 
-Precisa de macOS, [Rust](https://rustup.rs), Node.js e pnpm. O [Claude Code](https://code.claude.com/docs) é opcional.
+Precisa de macOS, [Rust](https://rustup.rs), Node.js e pnpm. O [Claude Code](https://code.claude.com/docs) e o
+[opencode](https://opencode.ai) são opcionais.
 
 ```sh
 pnpm install
@@ -30,7 +31,7 @@ Depois do build, arraste o `Cais.app` para Aplicativos.
 | ⌘1 a ⌘9 | Ir para o projeto |
 | ⌘N | Tela inicial do projeto, para começar uma conversa (ou um comando, com `!`) |
 | ⌘Y | Conversas anteriores do projeto |
-| ⌘J | Ir para o Claude que precisa de você |
+| ⌘J | Ir para a conversa que precisa de você |
 | ⌘T | Novo terminal |
 | ⌘D, ⇧⌘D | Dividir para a direita, para baixo |
 | ⌥⌘ setas | Mudar de divisão |
@@ -51,16 +52,23 @@ por `--settings`: eles somam às suas configurações e não alteram nada em `~/
 
 Projetos e abas ficam em `~/Library/Application Support/dev.cais.terminal/state.json`.
 
-## Atalhos do Claude
+## opencode
+
+Na tela inicial, escolha entre Claude, opencode e Terminal; o Cais lembra a última escolha. As abas do opencode rodam
+`opencode acp`, que fala o [Agent Client Protocol](https://agentclientprotocol.com). Modelos, agentes e permissões vêm da sua
+configuração do opencode; por padrão, ele edita arquivos e roda comandos sem perguntar. No terminal próprio do opencode,
+o Cais não sabe se ele está trabalhando ou esperando.
+
+## Atalhos
 
 Na tela inicial, `/` abre a lista de atalhos: os comuns primeiro, depois as skills, os plugins e os comandos do projeto,
-informados pelo próprio Claude Code. Enter roda, Tab completa para escrever os argumentos, Esc fecha a lista.
+informados pelo próprio Claude Code ou opencode (no opencode, depois de abrir a primeira conversa). Enter roda, Tab completa para escrever os argumentos, Esc fecha a lista.
 
 ## Conversas
 
 O Cais desenha a conversa: respostas formatadas, diferenças nos arquivos, permissões e perguntas respondidas com um clique.
 Para anexar imagens, PDFs e outros arquivos, arraste, cole ou use o botão de clipe. O botão no topo leva a mesma conversa
-para o terminal do Claude e de volta. Antes de rodar o Claude numa pasta que ele ainda não conhece, o Cais pergunta se você confia nela.
+para o terminal do Claude ou do opencode e de volta. Antes de rodar um deles numa pasta ainda não confiável, o Cais pergunta se você confia nela.
 
 ## Atualizar
 
@@ -87,12 +95,13 @@ Para criar um tema, adicione uma entrada em `THEMES` (`src/theme.ts`). Os testes
 O fundo é um eclipse desenhado em tempo real (`src/eclipse.ts`). A Lua é real: a foto e o mapa de relevo da NASA
 numa esfera que gira devagar (`src-tauri/moon.py` prepara as texturas). Cada projeto tem uma coroa (`src/theme.ts`).
 O disco fica no centro na tela inicial e vai para o canto quando há um terminal. Ele só anima na tela inicial
-ou enquanto algum Claude trabalha ou espera resposta; no resto do tempo fica parado para poupar bateria.
+ou enquanto alguma conversa trabalha ou espera resposta; no resto do tempo fica parado para poupar bateria.
 
 ## Código
 
 - `src-tauri/src/pty.rs`: processos, fluxo de saída, status e notificações
-- `src-tauri/src/chat.rs` e `src/chat.ts`: processo do Claude e mensagens da conversa
+- `src-tauri/src/chat.rs` e `src/chat.ts`: processo do agente e mensagens do Claude
+- `src-tauri/src/opencode.rs` e `src/opencode.ts`: o mesmo para o opencode
 - `src/Conversation.tsx`, `src/Composer.tsx` e `src/attachments.ts`: aparência da conversa, escrita e anexos
 - `src-tauri/src/claude.rs`: hooks e histórico de conversas
 - `src/store.ts`: estado e ações; `src/layout.ts`: divisões; `src/term.ts`: xterm

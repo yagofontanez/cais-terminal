@@ -22,5 +22,5 @@ pnpm licenses list --prod
 cargo metadata --manifest-path src-tauri/Cargo.toml --format-version 1
 ```
 
-Claude Code and Spotify are not included. Cais only talks to the copies installed on your Mac, and is not affiliated
-with Anthropic or Spotify.
+Claude Code, opencode and Spotify are not included. Cais only talks to the copies installed on your Mac, and is not affiliated
+with Anthropic, opencode or Spotify.
