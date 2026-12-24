@@ -5,6 +5,7 @@ Cais is MIT licensed (see [LICENSE](LICENSE)). It is built on these projects, wh
 | Project | License |
 | --- | --- |
 | [Tauri](https://github.com/tauri-apps/tauri) and its dialog, notification and opener plugins | MIT or Apache-2.0 |
+| [objc2, block2](https://github.com/madsmtm/objc2) and their AppKit, Foundation and WebKit bindings | MIT |
 | [portable-pty](https://github.com/wezterm/wezterm) | MIT |
 | [serde](https://github.com/serde-rs/serde), [serde_json](https://github.com/serde-rs/json), [libc](https://github.com/rust-lang/libc) | MIT or Apache-2.0 |
 | [xterm.js](https://github.com/xtermjs/xterm.js) and its addons | MIT |

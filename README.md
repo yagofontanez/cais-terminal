@@ -11,6 +11,11 @@ A macOS terminal for working on many projects in one window, with Claude Code an
 - The sidebar shows which conversation is working, waiting for you or done
 - Conversations are drawn by Cais: readable answers, diffs, and permissions and questions you answer with a click
 - Attach images, PDFs and other files: drag them in, paste them or use the clip button
+- Review what changed, accept or discard each part, then commit and push without leaving the app
+- See your local site next to the conversation and send a picture of it to the agent
+- Line up the next messages while the agent works
+- The menu bar shows who is working or waiting, and lets you answer permissions from there
+- See what each conversation and project cost
 - Type `/` for the agent's commands, skills and plugins
 - Eight themes, light and dark, and a color for each project
 - Spotify player that works with free accounts
@@ -44,6 +49,10 @@ that swaps it in and reopens. If you move the repository, install by hand once.
 | ⌘N | Project start screen: begin a conversation, or run a command with `!` |
 | ⌘Y | Earlier conversations in the project |
 | ⌘J | Go to the conversation that needs you |
+| ⌘G | Review changes and commit |
+| ⌘E | Site preview |
+| ⌘U | Usage and cost |
+| ⌘↵ | Send now instead of queuing, while the agent works |
 | ⌘T | New terminal |
 | ⌘D, ⇧⌘D | Split right, down |
 | ⌥⌘ arrows | Move between splits |
@@ -83,6 +92,15 @@ opencode tabs run `opencode acp`, which speaks the [Agent Client Protocol](https
 and permissions come from your opencode configuration; by default opencode edits files and runs commands without asking.
 In its own terminal interface, opencode does not report whether it is working or waiting.
 
+Accepting a change in the review panel stages it in git, so it is the same as `git add -p`. With nothing accepted, the commit
+takes everything. Commits made in the panel have you as the only author: `Co-authored-by` lines are removed. What you
+discard can be brought back until you quit the app. The agent can write the commit message.
+
+The preview finds servers started from inside the project's folder. The page runs in a web view of its own, with no access
+to Cais.
+
+Costs come from the agents' own counts, at the API's list prices. With a subscription they are an estimate, not a charge.
+
 Projects and tabs are saved in `~/Library/Application Support/dev.cais.terminal/state.json`.
 
 The player controls the Spotify app through AppleScript, with no login or API key. macOS asks for the Automation
@@ -95,6 +113,10 @@ permission the first time.
 | `src-tauri/src/opencode.rs`, `src/opencode.ts` | The same for opencode |
 | `src/Conversation.tsx`, `src/Composer.tsx`, `src/attachments.ts` | How a conversation looks, writing, attachments |
 | `src-tauri/src/claude.rs` | Hooks, history and slash commands |
+| `src-tauri/src/git.rs`, `src/ReviewPanel.tsx` | Review, commit and push |
+| `src-tauri/src/preview.rs`, `src/PreviewPanel.tsx` | Site preview |
+| `src-tauri/src/tray.rs`, `src/tray.ts` | Menu bar |
+| `src-tauri/src/usage.rs`, `src/UsageDialog.tsx` | Usage and cost |
 | `src-tauri/src/spotify.rs`, `update.rs` | Spotify, in-app update |
 | `src/store.ts` | State and actions |
 | `src/layout.ts`, `src/term.ts` | Splits, xterm sessions |

@@ -32,6 +32,10 @@ Depois do build, arraste o `Cais.app` para Aplicativos.
 | ⌘N | Tela inicial do projeto, para começar uma conversa (ou um comando, com `!`) |
 | ⌘Y | Conversas anteriores do projeto |
 | ⌘J | Ir para a conversa que precisa de você |
+| ⌘G | Revisar mudanças e fazer commit |
+| ⌘E | Prévia do site |
+| ⌘U | Uso e custo |
+| ⌘↵ | Enviar agora, sem esperar na fila, enquanto o agente trabalha |
 | ⌘T | Novo terminal |
 | ⌘D, ⇧⌘D | Dividir para a direita, para baixo |
 | ⌥⌘ setas | Mudar de divisão |
@@ -70,6 +74,30 @@ O Cais desenha a conversa: respostas formatadas, diferenças nos arquivos, permi
 Para anexar imagens, PDFs e outros arquivos, arraste, cole ou use o botão de clipe. O botão no topo leva a mesma conversa
 para o terminal do Claude ou do opencode e de volta. Antes de rodar um deles numa pasta ainda não confiável, o Cais pergunta se você confia nela.
 
+Enquanto o agente trabalha, Enter coloca a mensagem na fila; ela é enviada quando a resposta termina. Se você parar o agente
+ou der erro, a fila fica em pausa até você continuar.
+
+## Revisar e fazer commit
+
+`⌘G` mostra os arquivos alterados do projeto. Aceitar um trecho é o mesmo que `git add -p`; sem nada aceito, o commit leva tudo.
+O que você descarta pode ser trazido de volta até fechar o app. A mensagem pode ser escrita pelo Claude ou pelo opencode.
+Os commits feitos ali têm só você como autor: linhas `Co-authored-by` são removidas.
+
+## Prévia do site
+
+`⌘E` encontra os servidores iniciados dentro da pasta do projeto e abre a página ao lado da conversa. Capturar anexa uma imagem
+da página à mensagem. A página roda separada, sem acesso ao Cais.
+
+## Barra de menus
+
+O ícone na barra de menus do Mac mostra quem está trabalhando ou esperando. Dá para permitir ou recusar um pedido por ali;
+comandos longos demais para ler no menu só podem ser permitidos no app.
+
+## Uso e custo
+
+`⌘U` soma o custo por conversa e por projeto, contado pelo próprio Claude e opencode, a preço de tabela da API.
+Com assinatura, é uma estimativa, não uma cobrança.
+
 ## Atualizar
 
 Depois de `pnpm app:build`, o Cais instalado percebe a versão nova em até 15 segundos e mostra o botão Atualizar no topo.
@@ -96,6 +124,8 @@ O fundo é um eclipse desenhado em tempo real (`src/eclipse.ts`). A Lua é real:
 numa esfera que gira devagar (`src-tauri/moon.py` prepara as texturas). Cada projeto tem uma coroa (`src/theme.ts`).
 O disco fica no centro na tela inicial e vai para o canto quando há um terminal. Ele só anima na tela inicial
 ou enquanto alguma conversa trabalha ou espera resposta; no resto do tempo fica parado para poupar bateria.
+A coroa acompanha os agentes: um arco corre pela borda enquanto trabalham, o brilho pulsa quando esperam você e uma onda de luz
+sai do disco quando terminam.
 
 ## Código
 
@@ -105,6 +135,10 @@ ou enquanto alguma conversa trabalha ou espera resposta; no resto do tempo fica 
 - `src/Conversation.tsx`, `src/Composer.tsx` e `src/attachments.ts`: aparência da conversa, escrita e anexos
 - `src-tauri/src/claude.rs`: hooks e histórico de conversas
 - `src/store.ts`: estado e ações; `src/layout.ts`: divisões; `src/term.ts`: xterm
+- `src-tauri/src/git.rs` e `src/ReviewPanel.tsx`: revisão, commit e push
+- `src-tauri/src/preview.rs` e `src/PreviewPanel.tsx`: prévia do site
+- `src-tauri/src/tray.rs` e `src/tray.ts`: barra de menus
+- `src-tauri/src/usage.rs` e `src/UsageDialog.tsx`: uso e custo
 - `src-tauri/src/spotify.rs`: Spotify
 - `src/eclipse.ts`, `src/theme.ts` e `src/styles.css`: visual
 - `src-tauri/icon.py`: desenha o ícone
