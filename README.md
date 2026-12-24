@@ -94,6 +94,10 @@ pnpm app         # development app, with its own data
 pnpm test && (cd src-tauri && cargo test)
 ```
 
+## Credits
+
+The look is inspired by [T3 Code](https://github.com/pingdotgg/t3code). Cais is a separate project, not affiliated with it.
+
 ## License
 
 [MIT](LICENSE). Dependencies and fonts are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

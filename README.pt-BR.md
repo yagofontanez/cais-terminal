@@ -92,6 +92,10 @@ ou enquanto algum Claude trabalha ou espera resposta; no resto do tempo fica par
 - `src/eclipse.ts`, `src/theme.ts` e `src/styles.css`: visual
 - `src-tauri/icon.py`: desenha o ícone
 
+## Créditos
+
+O visual é inspirado no [T3 Code](https://github.com/pingdotgg/t3code). O Cais é um projeto separado, sem ligação com ele.
+
 ## Licença
 
 [MIT](LICENSE). As dependências e fontes estão em [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
