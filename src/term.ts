@@ -1,0 +1,183 @@
+import { Channel, invoke } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { FitAddon } from "@xterm/addon-fit";
+import { SearchAddon } from "@xterm/addon-search";
+import { Unicode11Addon } from "@xterm/addon-unicode11";
+import { WebLinksAddon } from "@xterm/addon-web-links";
+import { WebglAddon } from "@xterm/addon-webgl";
+import { Terminal } from "@xterm/xterm";
+import type { Pane } from "./layout";
+import { corona, terminalTheme } from "./theme";
+
+const FONT =
+  '"Geist Mono Variable", "Symbols Nerd Font Mono", "MesloLGS NF", "JetBrainsMono Nerd Font", "Hack Nerd Font", Menlo, monospace';
+const ACK_EVERY = 128 * 1024;
+
+export type Context = { root: string; project: string; corona: number; fontSize: number; first?: string };
+
+const encoder = (key: string, e: KeyboardEvent, claude: boolean): string | null => {
+  if (key === "Enter" && e.shiftKey && claude) return "\x1b\r"; // new line in the prompt
+  if (e.metaKey && !e.altKey && !e.ctrlKey) {
+    if (key === "ArrowLeft") return "\x01";
+    if (key === "ArrowRight") return "\x05";
+    if (key === "Backspace") return "\x15";
+  }
+  if (e.altKey && !e.metaKey && !e.ctrlKey) {
+    if (key === "ArrowLeft") return "\x1bb";
+    if (key === "ArrowRight") return "\x1bf";
+    if (key === "Backspace") return "\x1b\x7f";
+  }
+  return null;
+};
+
+/** A terminal outlives its place on screen: switching project or tab only moves its element. */
+class Session {
+  readonly term: Terminal;
+  readonly search = new SearchAddon();
+  private readonly element = document.createElement("div");
+  private readonly fitter = new FitAddon();
+  private webgl?: WebglAddon;
+  private observer?: ResizeObserver;
+  private started = false;
+  private live = false;
+  private disposed = false;
+  private unacked = 0;
+
+  constructor(private pane: Pane, private context: Context, onTitle: (title: string) => void) {
+    this.element.className = "terminal";
+    this.term = new Terminal({
+      allowProposedApi: true,
+      allowTransparency: true,
+      cursorBlink: true,
+      cursorStyle: "bar",
+      cursorWidth: 2,
+      fontFamily: FONT,
+      fontSize: context.fontSize,
+      lineHeight: 1.3,
+      scrollback: 10_000,
+      theme: terminalTheme(corona(context.corona)),
+      linkHandler: { activate: (e, url) => void (e.metaKey && openUrl(url)) },
+    });
+    this.term.loadAddon(this.fitter);
+    this.term.loadAddon(this.search);
+    this.term.loadAddon(new Unicode11Addon());
+    this.term.unicode.activeVersion = "11";
+    this.term.loadAddon(new WebLinksAddon((e, url) => void (e.metaKey && openUrl(url))));
+    this.term.onData((data) => this.send(data));
+    this.term.onResize(({ cols, rows }) => {
+      if (this.live) void invoke("resize", { id: pane.id, cols, rows });
+    });
+    if (pane.kind === "claude") this.term.onTitleChange(onTitle);
+    this.term.attachCustomKeyEventHandler((e) => {
+      const data = encoder(e.key, e, pane.kind === "claude");
+      if (data === null) return true;
+      if (e.type === "keydown") {
+        e.preventDefault();
+        this.send(data);
+      }
+      return false;
+    });
+  }
+
+  send(data: string) {
+    if (this.live) void invoke("write", { id: this.pane.id, data });
+  }
+
+  attach(host: HTMLElement) {
+    host.append(this.element);
+    if (!this.term.element) this.term.open(this.element);
+    // Browsers cap WebGL contexts at about 16, so only visible terminals hold one.
+    try {
+      this.webgl = new WebglAddon();
+      this.webgl.onContextLoss(() => this.dropWebgl());
+      this.term.loadAddon(this.webgl);
+    } catch {
+      this.webgl = undefined; // falls back to the DOM renderer
+    }
+    this.observer = new ResizeObserver(() => this.fit());
+    this.observer.observe(host);
+    this.fit();
+    if (!this.started) void this.start();
+  }
+
+  detach() {
+    this.observer?.disconnect();
+    this.dropWebgl();
+    this.element.remove();
+  }
+
+  private dropWebgl() {
+    this.webgl?.dispose();
+    this.webgl = undefined;
+  }
+
+  fit() {
+    if (this.element.clientWidth > 20 && this.element.clientHeight > 20) this.fitter.fit();
+  }
+
+  private async start() {
+    this.started = true;
+    const { id, kind, session, cwd } = this.pane;
+    const { root, project, first } = this.context;
+    const output = new Channel<ArrayBuffer>();
+    let command = kind === "shell" ? first : undefined;
+    output.onmessage = (data) => {
+      if (this.disposed) return;
+      if (command) {
+        // The shell has started talking, so it is ready to be typed into
+        const line = `${command}\r`;
+        command = undefined;
+        setTimeout(() => this.send(line), 60);
+      }
+      const bytes = new Uint8Array(data);
+      this.term.write(bytes, () => {
+        this.unacked += bytes.length;
+        if (this.unacked < ACK_EVERY) return;
+        void invoke("ack", { id, bytes: this.unacked });
+        this.unacked = 0;
+      });
+    };
+    const { cols, rows } = this.term;
+    try {
+      await invoke("spawn", {
+        req: { id, cwd: cwd ?? root, root, project, session: kind === "claude" ? session : null, prompt: kind === "claude" ? first : null, cols, rows },
+        output,
+      });
+      if (this.disposed) return void invoke("kill", { id });
+      this.live = true;
+      if (this.term.cols !== cols || this.term.rows !== rows)
+        void invoke("resize", { id, cols: this.term.cols, rows: this.term.rows });
+    } catch (error) {
+      this.term.write(`\x1b[31mNão foi possível abrir o terminal.\x1b[0m\r\n${error}\r\n`);
+    }
+  }
+
+  restyle(color: number, fontSize: number) {
+    if (this.context.corona !== color) this.term.options.theme = terminalTheme(corona(color));
+    if (this.context.fontSize !== fontSize) this.term.options.fontSize = fontSize;
+    this.context = { ...this.context, corona: color, fontSize };
+    if (this.element.isConnected) this.fit();
+  }
+
+  dispose() {
+    this.disposed = true;
+    this.detach();
+    this.term.dispose();
+    void invoke("kill", { id: this.pane.id });
+  }
+}
+
+const sessions = new Map<string, Session>();
+
+export const terminals = {
+  get: (id: string) => sessions.get(id),
+  open(pane: Pane, context: Context, onTitle: (title: string) => void) {
+    let session = sessions.get(pane.id);
+    if (!session) sessions.set(pane.id, (session = new Session(pane, context, onTitle)));
+    return session;
+  },
+  close(id: string) {
+    sessions.get(id)?.dispose();
+    sessions.delete(id);
+  },
+};
