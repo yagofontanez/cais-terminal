@@ -1,73 +1,96 @@
 # Cais
 
-Terminal para trabalhar em vários projetos na mesma janela, com o Claude Code integrado.
+[Português](README.pt-BR.md)
 
-Rust (Tauri 2, portable-pty) cuida dos processos; React e xterm.js cuidam da interface.
+A macOS terminal for working on many projects in one window, with Claude Code built in.
 
-## Rodar
+![Cais start screen](docs/home.jpg)
+
+- Every project keeps its own tabs, splits and Claude conversations, and they come back when you reopen the app
+- The sidebar shows which Claude is working, waiting for you or done
+- Type `/` on the start screen for Claude's commands, skills and plugins
+- Eight themes, light and dark, and a color for each project
+- Spotify player that works with free accounts
+
+The interface is in Brazilian Portuguese for now.
+
+## Build
+
+You need macOS, [Rust](https://rustup.rs), Node.js and pnpm. [Claude Code](https://code.claude.com/docs) is optional.
 
 ```sh
+git clone https://github.com/yagofontanez/cais-terminal.git
+cd cais-terminal
 pnpm install
-pnpm app         # desenvolvimento, com dados separados do app instalado
-pnpm app:build   # gera src-tauri/target/release/bundle/macos/Cais.app
+pnpm app:build   # src-tauri/target/release/bundle/macos/Cais.app
+```
+
+Drag `Cais.app` to Applications. There are no prebuilt downloads yet.
+
+To update, run `git pull && pnpm app:build`. The installed app notices the new build and shows an Atualizar button
+that swaps it in and reopens. If you move the repository, install by hand once.
+
+## Shortcuts
+
+| Key | Action |
+| --- | --- |
+| ⌘P | Find a project or action |
+| ⌘O | Open a folder |
+| ⌘1 to ⌘9 | Go to a project |
+| ⌘N | Project start screen: begin a conversation, or run a command with `!` |
+| ⌘Y | Earlier conversations in the project |
+| ⌘J | Go to the Claude that needs you |
+| ⌘T | New terminal |
+| ⌘D, ⇧⌘D | Split right, down |
+| ⌥⌘ arrows | Move between splits |
+| ⌃Tab | Next tab |
+| ⌘W | Close |
+| ⌘F, ⌘K | Find, clear |
+| ⌘, | Appearance: theme and project color |
+| ⌘B | Show or hide the sidebar |
+| ⌘+, ⌘-, ⌘0 | Text size |
+
+Right-click a project in the sidebar to rename, recolor, reorder or remove it.
+
+## Themes
+
+![The eight themes](docs/themes.png)
+
+Eclipse, Abissal, Mata, Vinho and Breu are dark. Dia, Areia and Neblina are light. Automático follows macOS.
+Claude opens with the light or dark theme that fits the background; a conversation that is already open keeps its own
+until you reopen it.
+
+To add a theme, add an entry to `THEMES` in `src/theme.ts`. The tests check that its text is readable.
+
+![Split terminals in a light theme](docs/terminal.jpg)
+
+## How it works
+
+Rust (Tauri 2, portable-pty) runs the processes. React and xterm.js draw the interface.
+
+Each Claude tab runs `claude` in the project folder with its own conversation ID, resumed with `--resume` when the app
+reopens. Its status comes from hooks passed with `--settings`, so nothing in `~/.claude` is changed. Projects and tabs
+are saved in `~/Library/Application Support/dev.cais.terminal/state.json`.
+
+The player controls the Spotify app through AppleScript, with no login or API key. macOS asks for the Automation
+permission the first time.
+
+| Path | What it does |
+| --- | --- |
+| `src-tauri/src/pty.rs` | Processes, output flow, status and notifications |
+| `src-tauri/src/claude.rs` | Hooks, history and slash commands |
+| `src-tauri/src/spotify.rs`, `update.rs` | Spotify, in-app update |
+| `src/store.ts` | State and actions |
+| `src/layout.ts`, `src/term.ts` | Splits, xterm sessions |
+| `src/theme.ts`, `src/eclipse.ts`, `src/styles.css` | Themes, the live background, styles |
+
+## Development
+
+```sh
+pnpm app         # development app, with its own data
 pnpm test && (cd src-tauri && cargo test)
 ```
 
-## Atalhos
+## License
 
-| Tecla | Ação |
-| --- | --- |
-| ⌘P | Buscar projeto ou ação |
-| ⌘O | Escolher uma pasta |
-| ⌘1 a ⌘9 | Ir para o projeto |
-| ⌘N | Tela inicial do projeto, para começar uma conversa (ou um comando, com `!`) |
-| ⌘Y | Conversas anteriores do projeto |
-| ⌘J | Ir para o Claude que precisa de você |
-| ⌘T | Novo terminal |
-| ⌘D, ⇧⌘D | Dividir para a direita, para baixo |
-| ⌥⌘ setas | Mudar de divisão |
-| ⌃Tab | Próxima aba |
-| ⌘W | Fechar |
-| ⌘F, ⌘K | Buscar, limpar |
-| ⌘B | Mostrar ou esconder a lateral |
-| ⌘+, ⌘-, ⌘0 | Tamanho da letra |
-
-Clique direito em um projeto na lateral para renomear, trocar a cor, reordenar ou remover.
-
-## Como o Claude é integrado
-
-Cada aba do Claude roda `claude` na pasta do projeto com um ID de conversa próprio, guardado para ser
-retomado com `--resume` quando o app reabre. O estado (trabalhando, esperando, terminou) vem de hooks passados
-por `--settings`: eles somam às suas configurações e não alteram nada em `~/.claude`.
-
-Projetos e abas ficam em `~/Library/Application Support/dev.cais.terminal/state.json`.
-
-## Atalhos do Claude
-
-Na tela inicial, `/` abre a lista de atalhos: os comuns primeiro, depois as skills, os plugins e os comandos do projeto,
-informados pelo próprio Claude Code. Enter roda, Tab completa para escrever os argumentos, Esc fecha a lista.
-
-## Atualizar
-
-Depois de `pnpm app:build`, o Cais instalado percebe a versão nova em até 15 segundos e mostra o botão Atualizar no topo.
-Ele troca o app e reabre (`src-tauri/src/update.rs`). Se a pasta do projeto mudar de lugar, compile e instale à mão uma vez.
-
-## Spotify
-
-O player controla o app do Spotify no Mac por AppleScript: funciona na conta grátis, sem login nem chave.
-Na primeira vez o macOS pede permissão de Automação.
-
-## Visual
-
-O fundo é um eclipse desenhado em tempo real (`src/eclipse.ts`). Cada projeto tem uma coroa (`src/theme.ts`).
-O disco fica no centro na tela inicial e vai para o canto quando há um terminal. Ele só anima na tela inicial
-ou enquanto algum Claude trabalha ou espera resposta; no resto do tempo fica parado para poupar bateria.
-
-## Código
-
-- `src-tauri/src/pty.rs`: processos, fluxo de saída, status e notificações
-- `src-tauri/src/claude.rs`: hooks e histórico de conversas
-- `src/store.ts`: estado e ações; `src/layout.ts`: divisões; `src/term.ts`: xterm
-- `src-tauri/src/spotify.rs`: Spotify
-- `src/eclipse.ts`, `src/theme.ts` e `src/styles.css`: visual
-- `src-tauri/icon.py`: desenha o ícone
+[MIT](LICENSE). Dependencies and fonts are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
