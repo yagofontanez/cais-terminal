@@ -78,7 +78,8 @@ Para criar um tema, adicione uma entrada em `THEMES` (`src/theme.ts`). Os testes
 
 ## Visual
 
-O fundo é um eclipse desenhado em tempo real (`src/eclipse.ts`). Cada projeto tem uma coroa (`src/theme.ts`).
+O fundo é um eclipse desenhado em tempo real (`src/eclipse.ts`). A Lua é real: a foto e o mapa de relevo da NASA
+numa esfera que gira devagar (`src-tauri/moon.py` prepara as texturas). Cada projeto tem uma coroa (`src/theme.ts`).
 O disco fica no centro na tela inicial e vai para o canto quando há um terminal. Ele só anima na tela inicial
 ou enquanto algum Claude trabalha ou espera resposta; no resto do tempo fica parado para poupar bateria.
 

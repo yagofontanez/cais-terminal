@@ -60,6 +60,8 @@ Eclipse, Abissal, Mata, Vinho and Breu are dark. Dia, Areia and Neblina are ligh
 Claude opens with the light or dark theme that fits the background; a conversation that is already open keeps its own
 until you reopen it.
 
+The Moon in the background is real: NASA's photo and elevation maps on a sphere that turns slowly.
+
 To add a theme, add an entry to `THEMES` in `src/theme.ts`. The tests check that its text is readable.
 
 ![Split terminals in a light theme](docs/terminal.jpg)
@@ -83,6 +85,7 @@ permission the first time.
 | `src/store.ts` | State and actions |
 | `src/layout.ts`, `src/term.ts` | Splits, xterm sessions |
 | `src/theme.ts`, `src/eclipse.ts`, `src/styles.css` | Themes, the live background, styles |
+| `src-tauri/moon.py` | Prepares the Moon textures from NASA's maps |
 
 ## Development
 

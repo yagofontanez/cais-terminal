@@ -10,6 +10,7 @@ Cais is MIT licensed (see [LICENSE](LICENSE)). It is built on these projects, wh
 | [xterm.js](https://github.com/xtermjs/xterm.js) and its addons | MIT |
 | [React](https://github.com/facebook/react) | MIT |
 | [Geist and Geist Mono](https://github.com/vercel/geist-font) | [OFL-1.1](licenses/Geist-OFL.txt), [OFL-1.1](licenses/GeistMono-OFL.txt) |
+| Moon maps in `src/moon.jpg` and `src/moon-disc.webp`: [CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/), NASA's Scientific Visualization Studio | Public domain |
 
 The fonts are embedded in the built app. If you distribute a build, include the notices of every dependency,
 transitive ones too. To list them:
