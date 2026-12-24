@@ -28,6 +28,31 @@ fn encode(path: &str) -> String {
         .collect()
 }
 
+pub fn transcript_path(cwd: &str, session: &str) -> PathBuf {
+    projects_dir().join(encode(cwd)).join(format!("{session}.jsonl"))
+}
+
+/// Without a terminal Claude skips its "trust this folder?" question, so Cais asks it instead.
+/// A folder inside a trusted one is trusted, as in Claude itself.
+#[tauri::command(async)]
+pub fn claude_trusts(cwd: String) -> bool {
+    let file = match std::env::var_os("CLAUDE_CONFIG_DIR") {
+        Some(dir) => PathBuf::from(dir),
+        None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()),
+    }
+    .join(".claude.json");
+    fs::read(file)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .is_some_and(|config| trusts(&config, &cwd))
+}
+
+fn trusts(config: &Value, cwd: &str) -> bool {
+    Path::new(cwd)
+        .ancestors()
+        .any(|dir| config["projects"][&*dir.to_string_lossy()]["hasTrustDialogAccepted"] == true)
+}
+
 /// Set by a running Claude session; Cais may have been started from inside one.
 pub const LEAKED_ENV: [&str; 8] = [
     "CLAUDECODE",
@@ -43,8 +68,7 @@ pub const LEAKED_ENV: [&str; 8] = [
 /// Once a transcript has entries its id is taken: `--session-id` fails and `--resume` works,
 /// even if all that ran was a slash command.
 pub fn can_resume(cwd: &str, session: &str) -> bool {
-    let file = projects_dir().join(encode(cwd)).join(format!("{session}.jsonl"));
-    read_ends(&file).is_some_and(|(head, tail)| has_entries(&head) || title(&head, &tail).is_some())
+    read_ends(&transcript_path(cwd, session)).is_some_and(|(head, tail)| has_entries(&head) || title(&head, &tail).is_some())
 }
 
 fn has_entries(head: &str) -> bool {
@@ -298,5 +322,18 @@ mod tests {
         let head = "{\"type\":\"user\",\"message\":{\"content\":\"<command-name>/clear\"}}\n{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"arruma o login\\nagora\"}]}}";
         assert_eq!(title(head, head).as_deref(), Some("arruma o login"));
         assert_eq!(title("{\"type\":\"system\"}", ""), None);
+    }
+
+    #[test]
+    fn trust_covers_what_is_inside_the_folder() {
+        let config = json!({ "projects": {
+            "/a/loja": { "hasTrustDialogAccepted": true },
+            "/a/nova": { "hasTrustDialogAccepted": false },
+        }});
+        assert!(trusts(&config, "/a/loja"));
+        assert!(trusts(&config, "/a/loja/src"));
+        assert!(!trusts(&config, "/a/loja2"));
+        assert!(!trusts(&config, "/a/nova"));
+        assert!(!trusts(&json!({}), "/a"));
     }
 }

@@ -1,4 +1,4 @@
-use crate::claude;
+use crate::{chat::Chats, claude};
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use serde::Serialize;
 use std::{
@@ -86,7 +86,7 @@ pub struct SpawnRequest {
     project: String,
     /// Present for Claude panes.
     session: Option<String>,
-    /// First message for a new Claude conversation.
+    /// Message Claude starts with. Never saved, so it is sent once.
     prompt: Option<String>,
     /// The terminal has a light background.
     light: bool,
@@ -137,7 +137,7 @@ pub fn spawn(
         let resuming = claude::can_resume(cwd, session);
         let flag = if resuming { "--resume" } else { "--session-id" };
         // Passed by environment, so the text never goes through shell parsing.
-        let message = match req.prompt.as_deref().filter(|p| !resuming && !p.trim().is_empty()) {
+        let message = match req.prompt.as_deref().filter(|p| !p.trim().is_empty()) {
             Some(prompt) => {
                 cmd.env("CAIS_PROMPT", prompt);
                 " -- \"$CAIS_PROMPT\""
@@ -266,12 +266,12 @@ pub fn kill(ptys: State<'_, Ptys>, id: String) {
 #[derive(Serialize, Clone, PartialEq, Default)]
 pub struct Info {
     /// Name of the program in the foreground.
-    process: Option<String>,
+    pub process: Option<String>,
     /// The foreground program is something other than the shell itself.
-    busy: bool,
-    cwd: Option<String>,
-    status: Option<String>,
-    session: Option<String>,
+    pub busy: bool,
+    pub cwd: Option<String>,
+    pub status: Option<String>,
+    pub session: Option<String>,
 }
 
 #[cfg(target_os = "macos")]
@@ -335,7 +335,7 @@ pub fn watch(app: AppHandle) {
             thread::sleep(Duration::from_millis(500));
             let ptys = app.state::<Ptys>();
             let mut projects = HashMap::new();
-            let now: HashMap<String, Info> = ptys
+            let mut now: HashMap<String, Info> = ptys
                 .panes
                 .lock()
                 .unwrap()
@@ -345,6 +345,10 @@ pub fn watch(app: AppHandle) {
                     (id.clone(), inspect(pane))
                 })
                 .collect();
+            for (id, project, info) in app.state::<Chats>().inspect() {
+                projects.insert(id.clone(), project);
+                now.insert(id, info);
+            }
             if now == last {
                 continue;
             }

@@ -2,12 +2,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useSyncExternalStore } from "react";
-import { leaves, neighbor, type Node, type Pane, removePane, setRatio, type Side, splitPane, updatePane } from "./layout";
+import type { Draft } from "./attachments";
+import { chats } from "./chat";
+import { isChat, leaves, neighbor, type Node, type Pane, removePane, setRatio, type Side, splitPane, updatePane } from "./layout";
 import { terminals } from "./term";
 import { CORONAS, resolveTheme, themeVariables } from "./theme";
 
 export type Tab = { id: string; root: Node; active: string };
-export type Project = { id: string; path: string; name: string; corona: number; tabs: Tab[]; activeTab: string | null };
+export type Project = { id: string; path: string; name: string; corona: number; tabs: Tab[]; activeTab: string | null; /** Claude may run here without asking first. */ trusted?: boolean };
 export type Info = { process?: string; busy: boolean; cwd?: string; status?: string; session?: string };
 export type Activity = "waiting" | "working" | "done" | null;
 export type Overlay =
@@ -40,7 +42,7 @@ let state: State = {
   info: {}, unseen: {}, branches: {}, overlay: null, finding: false, update: "none",
 };
 /** Waiting for its pane to start; see newTab. */
-export const firstInput = new Map<string, string>();
+export const firstInput = new Map<string, Draft>();
 const listeners = new Set<() => void>();
 let saveTimer = 0;
 
@@ -140,7 +142,8 @@ function dropPanes(panes: Pane[]) {
   const info = { ...state.info };
   const unseen = { ...state.unseen };
   for (const { id } of panes) {
-    terminals.close(id);
+    void terminals.close(id);
+    void chats.close(id);
     delete info[id];
     delete unseen[id];
   }
@@ -220,7 +223,7 @@ export const actions = {
     set({ activeProject: id, finding: false });
     markSeen();
   },
-  updateProject(id: string, patch: Partial<Pick<Project, "name" | "corona">>) {
+  updateProject(id: string, patch: Partial<Pick<Project, "name" | "corona" | "trusted">>) {
     setProject(id, (p) => ({ ...p, ...patch }));
     if (patch.corona !== undefined) actions.restyle();
   },
@@ -252,7 +255,7 @@ export const actions = {
     set({ activeProject: id, finding: false });
   },
   /** `first` is a message for Claude or a command for the shell. It is never saved, so it runs once. */
-  newTab(kind: Pane["kind"], extra?: Partial<Pane>, first?: string) {
+  newTab(kind: Pane["kind"], extra?: Partial<Pane>, first?: Draft) {
     const project = currentProject();
     if (!project) return set({ overlay: { type: "palette" } });
     const pane = makePane(kind, extra);
@@ -265,6 +268,17 @@ export const actions = {
     for (const tab of currentProject()?.tabs ?? [])
       for (const pane of leaves(tab.root)) if (pane.session === session) return actions.reveal(pane.id);
     actions.newTab("claude", { session, title });
+  },
+  /** Switches a conversation between Cais and Claude's own interface. The conversation goes along. */
+  toggleView(id = currentTab()?.active, first?: string) {
+    const at = id && locate(id);
+    if (!at || at.pane.kind !== "claude") return;
+    const swap = async () => {
+      await Promise.all([terminals.close(at.pane.id), chats.close(at.pane.id)]);
+      if (first) firstInput.set(at.pane.id, { text: first, attachments: [] });
+      patchPane(at.pane.id, { view: isChat(at.pane) ? "terminal" : undefined });
+    };
+    guard([at.pane], "Trocar mesmo assim", () => void swap(), "Trocar agora interrompe a tarefa. A conversa continua do outro lado.");
   },
   selectTab(id: string) {
     const project = state.projects.find((p) => p.tabs.some((t) => t.id === id));
@@ -352,6 +366,7 @@ export const actions = {
     const clean = title.replace(/^[^\p{L}\p{N}]+/u, "").trim();
     if (clean && clean !== "Claude Code") patchPane(id, { title: clean });
   },
+  clearTitle: (id: string) => patchPane(id, { title: undefined }),
 };
 
 async function refreshBranches() {

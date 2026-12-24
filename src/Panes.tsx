@@ -1,6 +1,7 @@
 import { type CSSProperties, type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ChatView, chatSearch } from "./Conversation";
 import { CloseIcon } from "./icons";
-import { type Pane, place, type Rect, type Split } from "./layout";
+import { isChat, type Pane, place, type Rect, type Split } from "./layout";
 import { actions, currentTheme, firstInput, getState, type Project, type Tab, useStore } from "./store";
 import { terminals } from "./term";
 
@@ -13,7 +14,7 @@ function TerminalView({ pane, project }: { pane: Pane; project: Project }) {
   useLayoutEffect(() => {
     const session = terminals.open(
       pane,
-      { root: project.path, project: project.name, corona: project.corona, fontSize: getState().fontSize, theme: currentTheme(), first: firstInput.get(pane.id) },
+      { root: project.path, project: project.name, corona: project.corona, fontSize: getState().fontSize, theme: currentTheme(), first: firstInput.get(pane.id)?.text },
       (title) => actions.setTitle(pane.id, title),
     );
     firstInput.delete(pane.id);
@@ -51,25 +52,25 @@ function Divider({ split, rect }: { split: Split; rect: Rect }) {
 
 function FindBar({ pane }: { pane: string }) {
   const [text, setText] = useState("");
-  const search = terminals.get(pane)?.search;
+  const [search] = useState(() => terminals.get(pane)?.search ?? chatSearch(pane));
   const close = () => {
-    search?.clearDecorations();
+    search.clearDecorations();
     actions.find(false);
   };
   return (
     <form className="find" onSubmit={(e) => e.preventDefault()}>
       <input
         autoFocus
-        aria-label="Buscar no terminal"
-        placeholder="Buscar no terminal"
+        aria-label="Buscar"
+        placeholder="Buscar aqui"
         value={text}
         onChange={(e) => {
           setText(e.target.value);
-          search?.findPrevious(e.target.value, { incremental: true });
+          search.findPrevious(e.target.value, { incremental: true });
         }}
         onKeyDown={(e) => {
           if (e.key === "Escape") close();
-          if (e.key === "Enter") e.shiftKey ? search?.findNext(text) : search?.findPrevious(text);
+          if (e.key === "Enter") e.shiftKey ? search.findNext(text) : search.findPrevious(text);
         }}
       />
       <button type="button" aria-label="Fechar busca" onClick={close}><CloseIcon /></button>
@@ -95,7 +96,9 @@ export function Panes({ project, tab }: { project: Project; tab: Tab }) {
           style={box(rect)}
           onPointerDownCapture={() => actions.focusPane(pane.id)}
         >
-          <div className="glass"><TerminalView pane={pane} project={project} /></div>
+          <div className="glass" data-chat={isChat(pane) || undefined}>
+            {isChat(pane) ? <ChatView pane={pane} project={project} active={pane.id === tab.active} /> : <TerminalView pane={pane} project={project} />}
+          </div>
         </section>
       ))}
       {dividers.map(({ split, rect }) => <Divider key={split.id} split={split} rect={rect} />)}

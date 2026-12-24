@@ -1,6 +1,8 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { quote } from "./attachments";
+import { drops } from "./Composer";
 import { createEclipse } from "./eclipse";
 import { Header } from "./Header";
 import { ProjectHome, Welcome } from "./Home";
@@ -12,16 +14,24 @@ import { activity, currentProject, currentTab, currentTheme, useStore } from "./
 import { terminals } from "./term";
 import { accentOf, corona } from "./theme";
 
-const quote = (path: string) => path.replace(/[^\p{L}\p{N}@%+=:,./_-]/gu, "\\$&");
-
-/** Files dropped on a terminal are typed as paths, which Claude also accepts. */
+/** Files dropped on a conversation or the start screen are attached; on a terminal, typed as paths. */
 function useFileDrop() {
   useEffect(() => {
+    const mark = (target?: Element | null) => {
+      for (const el of document.querySelectorAll("[data-dropping]")) if (el !== target) el.removeAttribute("data-dropping");
+      target?.setAttribute("data-dropping", "");
+    };
     const stop = getCurrentWebview().onDragDropEvent(({ payload }) => {
-      if (payload.type !== "drop") return;
+      if (payload.type === "leave") return mark();
       const { x, y } = payload.position.toLogical(window.devicePixelRatio);
-      const under = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-pane]")?.dataset.pane;
-      const target = terminals.get(under ?? currentTab()?.active ?? "");
+      const pane = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-pane]")?.dataset.pane ?? currentTab()?.active;
+      const id = pane ?? `home-${currentProject()?.id}`;
+      if (payload.type !== "drop") return mark(document.querySelector(pane ? `[data-pane="${pane}"] .composer` : ".home .composer"));
+      mark();
+      if (!payload.paths.length) return;
+      const attach = drops.get(id);
+      if (attach) return attach(payload.paths);
+      const target = terminals.get(id);
       target?.term.paste(`${payload.paths.map(quote).join(" ")} `);
       target?.term.focus();
     });

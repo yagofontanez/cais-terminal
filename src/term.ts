@@ -6,6 +6,7 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
+import { pastedFiles, quote, savePasted } from "./attachments";
 import type { Pane } from "./layout";
 import { corona, terminalTheme, type Theme } from "./theme";
 
@@ -88,9 +89,21 @@ class Session {
     if (this.live) void invoke("write", { id: this.pane.id, data });
   }
 
+  /** An image on the clipboard has no text to type, so it becomes a file and its path is typed. */
+  private pasteFiles(e: ClipboardEvent) {
+    const files = pastedFiles(e.clipboardData);
+    if (!files.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    void Promise.all(files.map(savePasted)).then((saved) => this.term.paste(`${saved.map((f) => quote(f.path)).join(" ")} `));
+  }
+
   attach(host: HTMLElement) {
     host.append(this.element);
-    if (!this.term.element) this.term.open(this.element);
+    if (!this.term.element) {
+      this.term.open(this.element);
+      this.element.addEventListener("paste", (e) => this.pasteFiles(e), true);
+    }
     // Browsers cap WebGL contexts at about 16, so only visible terminals hold one.
     try {
       this.webgl = new WebglAddon();
@@ -172,7 +185,7 @@ class Session {
     this.disposed = true;
     this.detach();
     this.term.dispose();
-    void invoke("kill", { id: this.pane.id });
+    return invoke("kill", { id: this.pane.id });
   }
 }
 
@@ -185,8 +198,9 @@ export const terminals = {
     if (!session) sessions.set(pane.id, (session = new Session(pane, context, onTitle)));
     return session;
   },
-  close(id: string) {
-    sessions.get(id)?.dispose();
+  async close(id: string) {
+    const session = sessions.get(id);
     sessions.delete(id);
+    await session?.dispose();
   },
 };

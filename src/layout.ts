@@ -6,7 +6,10 @@ export type Pane = {
   session?: string;
   title?: string;
   cwd?: string;
+  /** Claude panes are drawn by Cais, unless Claude's own interface was asked for. */
+  view?: "terminal";
 };
+export const isChat = (pane: Pane) => pane.kind === "claude" && pane.view !== "terminal";
 export type Split = { type: "split"; id: string; dir: "row" | "col"; ratio: number; a: Node; b: Node };
 export type Node = Pane | Split;
 export type Rect = { x: number; y: number; w: number; h: number };

@@ -1,5 +1,5 @@
-import { BranchIcon, ClaudeIcon, HistoryIcon, ShellIcon, SidebarIcon, SplitIcon } from "./icons";
-import { leaves } from "./layout";
+import { BranchIcon, ChatIcon, ClaudeIcon, HistoryIcon, ShellIcon, SidebarIcon, SplitIcon } from "./icons";
+import { isChat, leaves } from "./layout";
 import { actions, currentProject, currentTab, paneTitle, useStore } from "./store";
 
 export function Header() {
@@ -20,6 +20,9 @@ export function Header() {
           </div>
           {branch && <span className="branch"><BranchIcon /> {branch}</span>}
           <div className="tools">
+            {pane?.kind === "claude" && (
+              <button className="tool" aria-label={isChat(pane) ? "Abrir no terminal do Claude" : "Voltar para a conversa"} title={isChat(pane) ? "Abrir no terminal do Claude" : "Voltar para a conversa"} onClick={() => actions.toggleView()}><ChatIcon /></button>
+            )}
             <button className="tool" aria-label="Nova conversa" title="Nova conversa (⌘N)" onClick={() => actions.home()}><ClaudeIcon /></button>
             <button className="tool" aria-label="Novo terminal" title="Novo terminal (⌘T)" onClick={() => actions.newTab("shell")}><ShellIcon /></button>
             <button className="tool" aria-label="Dividir" title="Dividir (⌘D)" onClick={() => actions.split("row")}><SplitIcon /></button>

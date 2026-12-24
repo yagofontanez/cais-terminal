@@ -118,6 +118,7 @@ function Palette() {
           { key: "right", label: "Dividir para a direita", hint: "⌘D", icon: <SplitIcon />, run: () => actions.split("row") },
           { key: "down", label: "Dividir para baixo", hint: "⇧⌘D", icon: <SplitIcon />, run: () => actions.split("col") },
           { key: "next", label: "Ir para o Claude que precisa de você", hint: "⌘J", icon: <ClaudeIcon />, run: actions.nextAttention },
+          { key: "view", label: "Alternar entre conversa e terminal do Claude", icon: <ClaudeIcon />, run: () => actions.toggleView() },
           { key: "play", label: "Spotify: tocar ou pausar", icon: <MusicIcon />, run: () => void sendSpotify("playpause") },
           { key: "skip", label: "Spotify: próxima faixa", icon: <MusicIcon />, run: () => void sendSpotify("next") },
         ].map((c) => ({ ...c, group: "Ações" }))

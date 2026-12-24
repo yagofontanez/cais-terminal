@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod chat;
 mod claude;
 mod projects;
 mod pty;
@@ -9,7 +10,7 @@ mod update;
 use std::{fs, path::PathBuf};
 use tauri::{
     menu::{AboutMetadata, Menu, PredefinedMenuItem, Submenu},
-    AppHandle, Manager,
+    AppHandle, Manager, RunEvent,
 };
 
 fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -88,6 +89,7 @@ fn main() {
         })
         .setup(|app| {
             let dir = data_dir(app.handle())?;
+            app.manage(chat::Chats::default());
             app.manage(pty::Ptys::new(&dir)?);
             app.manage(update::Updater::new());
             pty::watch(app.handle().clone());
@@ -103,6 +105,13 @@ fn main() {
             pty::kill,
             projects::list_candidates,
             projects::branches,
+            chat::chat_open,
+            chat::chat_send,
+            chat::chat_kill,
+            chat::chat_transcript,
+            chat::attachment_read,
+            chat::attachment_save,
+            claude::claude_trusts,
             claude::claude_history,
             claude::claude_commands,
             spotify::spotify_state,
@@ -110,6 +119,11 @@ fn main() {
             update::update_available,
             update::update_install,
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to start Cais");
+        .build(tauri::generate_context!())
+        .expect("failed to start Cais")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                app.state::<chat::Chats>().close_all();
+            }
+        });
 }
