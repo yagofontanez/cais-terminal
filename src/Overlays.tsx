@@ -1,0 +1,219 @@
+import { invoke } from "@tauri-apps/api/core";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ago, useHistory } from "./Home";
+import { ClaudeIcon, FolderIcon, HistoryIcon, MusicIcon, ShellIcon, SplitIcon } from "./icons";
+import { score } from "./search";
+import { actions, currentProject, getState, type Overlay, useStore } from "./store";
+import { Moon } from "./Sidebar";
+import { CORONAS } from "./theme";
+import { sendSpotify } from "./useSpotify";
+
+const close = () => actions.overlay(null);
+
+function Modal({ className, style, label, children }: { className: string; style?: CSSProperties; label: string; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className={className}
+      style={style}
+      aria-label={label}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      onPointerDown={(e) => e.target === e.currentTarget && close()}
+    >
+      {children}
+    </dialog>
+  );
+}
+
+type Item = { key: string; group: string; label: string; hint?: string; icon: ReactNode; run: () => void };
+
+function Picker({ label, placeholder, items, empty }: { label: string; placeholder: string; items: Item[]; empty: string }) {
+  const [query, setQuery] = useState("");
+  const [index, setIndex] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
+  const shown = useMemo(() => {
+    const trimmed = query.trim();
+    if (!trimmed) return items;
+    return items
+      .map((item) => ({ item, s: score(trimmed, item.label) }))
+      .filter((r) => r.s > 0)
+      .sort((a, b) => b.s - a.s)
+      .map((r) => r.item);
+  }, [items, query]);
+  const at = Math.min(index, shown.length - 1);
+  useEffect(() => {
+    list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
+  }, [at, shown]);
+  const choose = (item?: Item) => {
+    if (!item) return;
+    close();
+    item.run();
+  };
+  return (
+    <Modal className="picker" label={label}>
+      <input
+        autoFocus
+        role="combobox"
+        aria-expanded
+        aria-controls="picker-list"
+        aria-activedescendant={shown[at] ? `pick-${at}` : undefined}
+        aria-label={placeholder}
+        placeholder={placeholder}
+        spellCheck={false}
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setIndex(0);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") setIndex(Math.min(at + 1, shown.length - 1));
+          else if (e.key === "ArrowUp") setIndex(Math.max(at - 1, 0));
+          else if (e.key === "Enter") choose(shown[at]);
+          else return;
+          e.preventDefault();
+        }}
+      />
+      <div className="results" id="picker-list" role="listbox" ref={list}>
+        {shown.map((item, i) => (
+          <div key={item.key}>
+            {!query.trim() && item.group !== shown[i - 1]?.group && <h2>{item.group}</h2>}
+            <div id={`pick-${i}`} role="option" aria-selected={i === at} onPointerMove={() => i !== at && setIndex(i)} onClick={() => choose(item)}>
+              {item.icon}
+              <span>{item.label}</span>
+              {item.hint && <small>{item.hint}</small>}
+            </div>
+          </div>
+        ))}
+        {!shown.length && <p>{query.trim() ? "Nada encontrado. ⌘O abre qualquer pasta do computador." : empty}</p>}
+      </div>
+    </Modal>
+  );
+}
+
+type Candidate = { path: string; name: string; modified: number };
+
+function Palette() {
+  const { projects, activeProject } = useStore();
+  const [folders, setFolders] = useState<Candidate[]>([]);
+  useEffect(() => {
+    void invoke<Candidate[]>("list_candidates", { known: getState().projects.map((p) => p.path) }).then(setFolders);
+  }, []);
+  const items = useMemo<Item[]>(() => {
+    const open = new Set(projects.map((p) => p.path));
+    const commands: Item[] = activeProject
+      ? [
+          { key: "claude", label: "Nova conversa com o Claude", hint: "⌘N", icon: <ClaudeIcon />, run: () => actions.home() },
+          { key: "history", label: "Conversas anteriores", hint: "⌘Y", icon: <HistoryIcon />, run: () => actions.overlay({ type: "history" }) },
+          { key: "shell", label: "Novo terminal", hint: "⌘T", icon: <ShellIcon />, run: () => actions.newTab("shell") },
+          { key: "right", label: "Dividir para a direita", hint: "⌘D", icon: <SplitIcon />, run: () => actions.split("row") },
+          { key: "down", label: "Dividir para baixo", hint: "⇧⌘D", icon: <SplitIcon />, run: () => actions.split("col") },
+          { key: "next", label: "Ir para o Claude que precisa de você", hint: "⌘J", icon: <ClaudeIcon />, run: actions.nextAttention },
+          { key: "play", label: "Spotify: tocar ou pausar", icon: <MusicIcon />, run: () => void sendSpotify("playpause") },
+          { key: "skip", label: "Spotify: próxima faixa", icon: <MusicIcon />, run: () => void sendSpotify("next") },
+        ].map((c) => ({ ...c, group: "Ações" }))
+      : [];
+    return [
+      ...projects
+        .filter((p) => p.id !== activeProject)
+        .map((p) => ({
+          key: p.id,
+          group: "Projetos abertos",
+          label: p.name,
+          icon: <Moon of={p.corona} />,
+          run: () => actions.selectProject(p.id),
+        })),
+      ...commands,
+      ...folders
+        .filter((f) => !open.has(f.path))
+        .map((f) => ({ key: f.path, group: "Pastas no computador", label: f.name, hint: ago(f.modified), icon: <FolderIcon />, run: () => actions.addProject(f.path) })),
+      { key: "pick", group: "Pastas no computador", label: "Escolher outra pasta", hint: "⌘O", icon: <FolderIcon />, run: () => void actions.pickFolder() },
+    ];
+  }, [projects, activeProject, folders]);
+  return <Picker label="Projetos e ações" placeholder="Buscar projeto ou ação" items={items} empty="" />;
+}
+
+function History() {
+  const project = currentProject(useStore());
+  const history = useHistory(project?.path);
+  const items = useMemo<Item[]>(
+    () => (history ?? []).map((c) => ({ key: c.id, group: `Conversas em ${project?.name}`, label: c.title, hint: ago(c.modified), icon: <ClaudeIcon />, run: () => actions.resume(c.id, c.title) })),
+    [history, project?.name],
+  );
+  return (
+    <Picker
+      label="Conversas anteriores"
+      placeholder="Buscar conversa"
+      items={items}
+      empty={history ? "Nenhuma conversa neste projeto ainda. ⌘N começa a primeira." : "Carregando conversas"}
+    />
+  );
+}
+
+function ProjectMenu({ id, x, y }: { id: string; x: number; y: number }) {
+  const project = useStore().projects.find((p) => p.id === id);
+  const [name, setName] = useState(project?.name ?? "");
+  if (!project) return null;
+  const rename = () => name.trim() && name.trim() !== project.name && actions.updateProject(id, { name: name.trim() });
+  const then = (run: () => void) => () => {
+    rename();
+    close();
+    run();
+  };
+  return (
+    <Modal className="menu" label={`Opções de ${project.name}`} style={{ left: x, top: Math.min(y, window.innerHeight - 290) }}>
+      <input aria-label="Nome do projeto" value={name} spellCheck={false} onChange={(e) => setName(e.target.value)} onBlur={rename} onKeyDown={(e) => e.key === "Enter" && then(() => {})()} />
+      <div className="hues" role="radiogroup" aria-label="Cor do projeto">
+        {CORONAS.map((c, i) => (
+          <button key={c.name} role="radio" aria-checked={i === project.corona} aria-label={c.name} title={c.name} onClick={() => actions.updateProject(id, { corona: i })}><Moon of={i} /></button>
+        ))}
+      </div>
+      <button onClick={() => actions.moveProject(id, -1)}>Mover para cima</button>
+      <button onClick={() => actions.moveProject(id, 1)}>Mover para baixo</button>
+      <button onClick={then(() => void revealItemInDir(project.path))}>Mostrar no Finder</button>
+      <button onClick={then(() => actions.removeProject(id))}>Remover da lista</button>
+    </Modal>
+  );
+}
+
+function Confirm({ overlay }: { overlay: Extract<Overlay, { type: "confirm" }> }) {
+  return (
+    <Modal className="confirm" label={overlay.title}>
+      <h1>{overlay.title}</h1>
+      <p>{overlay.body}</p>
+      <div>
+        <button onClick={close}>Cancelar</button>
+        <button
+          autoFocus
+          className="primary"
+          onClick={() => {
+            close();
+            overlay.run();
+          }}
+        >
+          {overlay.action}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+export function Overlays() {
+  const { overlay } = useStore();
+  switch (overlay?.type) {
+    case "palette": return <Palette />;
+    case "history": return <History />;
+    case "menu": return <ProjectMenu id={overlay.project} x={overlay.x} y={overlay.y} />;
+    case "confirm": return <Confirm overlay={overlay} />;
+    default: return null;
+  }
+}

@@ -1,0 +1,114 @@
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createEclipse } from "./eclipse";
+import { Header } from "./Header";
+import { ProjectHome, Welcome } from "./Home";
+import { leaves } from "./layout";
+import { Overlays } from "./Overlays";
+import { Panes } from "./Panes";
+import { Sidebar } from "./Sidebar";
+import { activity, currentProject, currentTab, useStore } from "./store";
+import { terminals } from "./term";
+import { corona } from "./theme";
+
+const quote = (path: string) => path.replace(/[^\p{L}\p{N}@%+=:,./_-]/gu, "\\$&");
+
+/** Files dropped on a terminal are typed as paths, which Claude also accepts. */
+function useFileDrop() {
+  useEffect(() => {
+    const stop = getCurrentWebview().onDragDropEvent(({ payload }) => {
+      if (payload.type !== "drop") return;
+      const { x, y } = payload.position.toLogical(window.devicePixelRatio);
+      const under = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-pane]")?.dataset.pane;
+      const target = terminals.get(under ?? currentTab()?.active ?? "");
+      target?.term.paste(`${payload.paths.map(quote).join(" ")} `);
+      target?.term.focus();
+    });
+    return () => void stop.then((f) => f());
+  }, []);
+}
+
+function useWindowSize() {
+  const [size, setSize] = useState({ w: window.innerWidth, h: window.innerHeight });
+  useEffect(() => {
+    const update = () => setSize({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return size;
+}
+
+/** macOS hides the window buttons in full screen, so nothing has to make room for them. */
+function useFullscreen() {
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    let timer = 0;
+    const check = () => void getCurrentWindow().isFullscreen().then(setFullscreen);
+    const update = () => {
+      check();
+      // The state can settle only after the last resize of the transition
+      clearTimeout(timer);
+      timer = window.setTimeout(check, 400);
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+  return fullscreen;
+}
+
+export const SIDEBAR = 264;
+const HEADER = 52;
+
+function Eclipse() {
+  const state = useStore();
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const show = useRef<ReturnType<typeof createEclipse>>(null);
+  const { w, h } = useWindowSize();
+  const project = currentProject(state);
+  const home = !currentTab(state);
+  const doing = activity(state.projects.flatMap((p) => p.tabs.flatMap((t) => leaves(t.root))), state);
+  const left = state.sidebar ? SIDEBAR : 0;
+
+  useLayoutEffect(() => void (show.current = createEclipse(canvas.current!)), []);
+  useLayoutEffect(() => {
+    const stage = { w: w - left, h: h - HEADER };
+    show.current?.({
+      ...(home
+        ? { x: left + stage.w / 2, y: HEADER + stage.h * 0.44, radius: Math.min(stage.h * 0.37, stage.w * 0.36), light: 1 }
+        : { x: left + stage.w * 0.86, y: HEADER + stage.h * 0.1, radius: stage.h * 0.34, light: 0.24 }),
+      corona: corona(project?.corona ?? 0),
+      flare: doing === "waiting" ? 1 : 0,
+      energy: doing === "working" ? 1 : 0,
+      alive: home || doing === "working" || doing === "waiting",
+    });
+  }, [w, h, left, home, project?.corona, doing]);
+  return <canvas className="eclipse" ref={canvas} aria-hidden />;
+}
+
+export function App() {
+  const state = useStore();
+  const project = currentProject(state);
+  const tab = currentTab(state);
+  const { accent } = corona(project?.corona ?? 0);
+  const fullscreen = useFullscreen();
+  useFileDrop();
+  useLayoutEffect(() => document.documentElement.style.setProperty("--accent", accent), [accent]);
+  return (
+    <div className="app" data-sidebar={state.sidebar || undefined} data-fullscreen={fullscreen || undefined} style={{ "--sidebar": `${SIDEBAR}px` } as CSSProperties}>
+      <Eclipse />
+      {state.sidebar && <Sidebar />}
+      <main>
+        <Header />
+        <div className="stage">
+          {!project ? <Welcome /> : tab ? <Panes key={tab.id} project={project} tab={tab} /> : <ProjectHome key={project.id} project={project} />}
+        </div>
+      </main>
+      <Overlays />
+    </div>
+  );
+}
