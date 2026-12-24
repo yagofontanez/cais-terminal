@@ -280,7 +280,10 @@ dialog::backdrop { background: var(--shade); }
 .themes button:focus-visible { outline: 0; }
 .themes button:focus-visible .skies { outline: 2px solid var(--text); outline-offset: 2px; }
 /* A still eclipse, so eight previews cost nothing */
-.sky { flex: 1; background: radial-gradient(circle at 50% 58%, var(--disc) 27px, var(--rim) 27.5px, color-mix(in srgb, var(--fire) 72%, var(--sky)) 30px, color-mix(in srgb, var(--fire) 24%, var(--sky)) 52px, var(--sky) 92px); }
+.sky { position: relative; flex: 1; background: radial-gradient(circle at 50% 58%, var(--disc) 27px, var(--rim) 27.5px, color-mix(in srgb, var(--fire) 72%, var(--sky)) 30px, color-mix(in srgb, var(--fire) 24%, var(--sky)) 52px, var(--sky) 92px); }
+/* Centered where the gradient puts the disc */
+.sky::after { content: ""; position: absolute; left: 50%; top: 58%; width: 54px; height: 54px; margin: -27px; background: url(./moon-disc.webp) center / 100%; opacity: 0.3; }
+.sky[data-light]::after { opacity: 0.55; }
 .sky[data-light] { --rim: var(--fire); }
 
 .confirm { margin: 26vh auto auto; width: min(410px, calc(100vw - 40px)); padding: 24px; border-radius: 18px; }

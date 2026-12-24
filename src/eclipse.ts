@@ -4,14 +4,30 @@ const VERTEX = "attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }"
 const FRAGMENT = `
 precision highp float;
 uniform vec2 center;
-uniform float radius, time, light, flare, energy, height, day;
+uniform float radius, time, light, flare, energy, height, day, ready;
+uniform sampler2D moon;
 uniform vec3 fire, halo, rim, top, bottom, canvas;
+const float PI = 3.14159265;
+const vec3 SUN = vec3(-.52, .58, .63); // from the side of the bead, a little in front
 
 float hash(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float noise(vec3 p){
   vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+// How bright the ground is and how much light it catches, both 0 to 1
+vec2 ground(vec2 p){
+  vec3 n = vec3(p, sqrt(max(1. - dot(p, p), 0.)));
+  float tilt = .12, spin = (time - 40.) * .008;
+  vec3 g = vec3(n.x, n.y * cos(tilt) - n.z * sin(tilt), n.y * sin(tilt) + n.z * cos(tilt));
+  float lon = atan(g.x, g.z) + spin, lat = asin(clamp(g.y, -1., 1.));
+  vec3 map = texture2D(moon, vec2(fract(lon / (2. * PI) + .5), lat / PI + .5)).rgb;
+  vec3 east = normalize(vec3(g.z, 0., -g.x) + 1e-5), north = cross(g, east);
+  vec2 slope = (map.gb - .5) * 1.9;
+  vec3 bumped = normalize(g - east * slope.x - north * slope.y);
+  bumped = vec3(bumped.x, bumped.y * cos(tilt) + bumped.z * sin(tilt), bumped.z * cos(tilt) - bumped.y * sin(tilt));
+  return vec2(map.r, max(dot(bumped, SUN), 0.));
 }
 void main(){
   vec2 p = (gl_FragCoord.xy - center) / radius;
@@ -31,7 +47,13 @@ void main(){
   float spark = (exp(-pow(bead / .05, 2.)) * 1.3 + exp(-bead / .15) * .45) * (.8 + flare * 1.6);
   vec3 sky = mix(bottom, top, gl_FragCoord.y / height);
 
-  vec3 night = sky + outside * (halo * exp(-d / 1.5) * .4 + fire * glow * .95 + rim * exp(-d / .03) * .85);
+  vec2 soil = r < 1.02 ? ground(p / max(r, 1.)) : vec2(0.);
+  float edge = pow(clamp(r, 0., 1.), 7.);
+  // At night the ground is only hinted at, so text on it stays readable
+  vec3 dark = mix(vec3(.62), rim, .45) * (.22 + soil.x) * (.012 + .27 * soil.y * soil.y) + (fire * .12 + halo * .14) * edge;
+  dark = mix(vec3(0.), dark, ready);
+
+  vec3 night = sky + (1. - outside) * dark + outside * (halo * exp(-d / 1.5) * .4 + fire * glow * .95 + rim * exp(-d / .03) * .85);
   night += spark * mix(vec3(1., .95, .88), rim, .4);
   vec2 cell = floor(gl_FragCoord.xy / 2.);
   night += step(.9986, hash(vec3(cell, 7.))) * hash(vec3(cell, 3.)) * smoothstep(1.3, 2.2, r) * .4;
@@ -42,7 +64,10 @@ void main(){
   vec3 noon = mix(sky, mix(fire, vec3(1.), .72), exp(-d / 1.1) * .6);
   noon = mix(noon, mix(fire, vec3(1.), .18), clamp(glow * .95, 0., .85));
   noon = mix(noon, fire, exp(-d / .02) * .7);
-  noon = mix(paper - .05 * smoothstep(.8, 1., r), noon, outside);
+  vec3 shadow = mix(sky, mix(fire, halo, .35), .30) * .80;
+  vec3 pale = mix(shadow, vec3(1.), clamp(.12 + soil.y * 1.08, 0., 1.)) * mix(mix(vec3(.74), fire, .16) * 1.06, vec3(1.04), soil.x);
+  pale = mix(pale, mix(fire, vec3(1.), .55), edge * .35);
+  noon = mix(mix(paper, pale, ready), noon, outside);
   noon = mix(noon, mix(fire, vec3(1.), .35), clamp(exp(-bead / .13) * (.35 + flare * .5), 0., 1.));
   noon = mix(noon, vec3(1.), clamp(exp(-pow(bead / .05, 2.)) * 1.2, 0., 1.));
 
@@ -87,10 +112,25 @@ export function createEclipse(canvas: HTMLCanvasElement) {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(gl.getAttribLocation(program, "p"), 2, gl.FLOAT, false, 0, 0);
     uniforms = Object.fromEntries(
-      ["center", "time", "height", "radius", "light", "flare", "energy", "day", ...COLORS].map((n) => [n, gl.getUniformLocation(program, n)]),
+      ["center", "time", "height", "radius", "light", "flare", "energy", "day", "ready", ...COLORS].map((n) => [n, gl.getUniformLocation(program, n)]),
     );
   };
   setup();
+
+  const image = new Image();
+  const upload = () => {
+    if (!image.naturalWidth) return;
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    // The slopes are data, not a picture to be color corrected
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, image);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); // mipmaps would show the map's seam
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    wake();
+  };
+  image.onload = upload;
+  image.src = new URL("./moon.jpg", import.meta.url).href;
 
   let target: Scene | null = null;
   let now: Record<string, number[]> = {};
@@ -101,6 +141,7 @@ export function createEclipse(canvas: HTMLCanvasElement) {
   const goals = (s: Scene): Record<string, number[]> => ({
     ...Object.fromEntries(NUMBERS.map((k) => [k, [s[k]]])),
     day: [s.theme.light ? 1 : 0],
+    ready: [image.naturalWidth ? 1 : 0],
     fire: rgb(s.corona.fire), halo: rgb(s.corona.halo), rim: rgb(s.corona.rim),
     top: rgb(s.theme.sky[0]), bottom: rgb(s.theme.sky[1]), canvas: rgb(s.theme.canvas),
   });
@@ -126,7 +167,7 @@ export function createEclipse(canvas: HTMLCanvasElement) {
     gl.uniform1f(uniforms.radius, now.radius[0] * scale);
     gl.uniform1f(uniforms.height, canvas.height);
     gl.uniform1f(uniforms.time, time);
-    for (const k of ["light", "flare", "energy", "day"]) gl.uniform1f(uniforms[k], now[k][0]);
+    for (const k of ["light", "flare", "energy", "day", "ready"]) gl.uniform1f(uniforms[k], now[k][0]);
     for (const k of COLORS) gl.uniform3fv(uniforms[k], now[k]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (moving || (target.alive && !calm.matches)) frame = requestAnimationFrame(draw);
@@ -143,7 +184,7 @@ export function createEclipse(canvas: HTMLCanvasElement) {
   };
   new ResizeObserver(resize).observe(canvas);
   canvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
-  canvas.addEventListener("webglcontextrestored", () => (setup(), wake()));
+  canvas.addEventListener("webglcontextrestored", () => (setup(), upload(), wake()));
 
   return (scene: Scene) => {
     // On resize the disc should stick to its place instead of chasing it
