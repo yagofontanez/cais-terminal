@@ -1,0 +1,268 @@
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::{
+    fs::{self, File},
+    io::{BufRead, BufReader, Read, Seek, SeekFrom, Write},
+    os::unix::process::CommandExt,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    sync::mpsc,
+    thread,
+    time::{Duration, UNIX_EPOCH},
+};
+
+fn projects_dir() -> PathBuf {
+    std::env::var_os("CLAUDE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".claude")
+        })
+        .join("projects")
+}
+
+/// Claude Code names each transcript folder after the working directory.
+fn encode(path: &str) -> String {
+    path.chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
+}
+
+/// Set by a running Claude session; Cais may have been started from inside one.
+pub const LEAKED_ENV: [&str; 8] = [
+    "CLAUDECODE",
+    "CLAUDE_CODE_ENTRYPOINT",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_CODE_CHILD_SESSION",
+    "CLAUDE_CODE_SSE_PORT",
+    "CLAUDE_CODE_EXECPATH",
+    "CLAUDE_EFFORT",
+    "NO_COLOR",
+];
+
+/// Once a transcript has entries its id is taken: `--session-id` fails and `--resume` works,
+/// even if all that ran was a slash command.
+pub fn can_resume(cwd: &str, session: &str) -> bool {
+    let file = projects_dir().join(encode(cwd)).join(format!("{session}.jsonl"));
+    read_ends(&file).is_some_and(|(head, tail)| has_entries(&head) || title(&head, &tail).is_some())
+}
+
+fn has_entries(head: &str) -> bool {
+    head.contains("\"parentUuid\":")
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct SlashCommand {
+    name: String,
+    description: String,
+    hint: String,
+}
+
+fn parse_commands(line: &str) -> Option<Vec<SlashCommand>> {
+    let message: Value = serde_json::from_str(line).ok()?;
+    let text = |v: &Value| v.as_str().unwrap_or("").to_string();
+    Some(
+        message["response"]["response"]["commands"]
+            .as_array()?
+            .iter()
+            .map(|c| SlashCommand {
+                name: text(&c["name"]),
+                description: text(&c["description"]),
+                hint: text(&c["argumentHint"]),
+            })
+            .filter(|c| !c.name.is_empty() && !c.name.starts_with("__"))
+            .collect(),
+    )
+}
+
+/// Asks Claude Code which commands, skills and plugins this folder has. No message is sent
+/// to the model, and hooks and MCP servers stay off.
+#[tauri::command(async)]
+pub fn claude_commands(path: String) -> Result<Vec<SlashCommand>, String> {
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+    let mut cmd = Command::new(shell);
+    cmd.args([
+        "-i",
+        "-l",
+        "-c",
+        "exec claude -p --input-format stream-json --output-format stream-json --verbose \
+         --strict-mcp-config --no-session-persistence --settings '{\"disableAllHooks\":true}'",
+    ])
+    .current_dir(path)
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::null());
+    for key in LEAKED_ENV {
+        cmd.env_remove(key);
+    }
+    // Its own session, so an interactive shell cannot take over the terminal Cais came from
+    unsafe {
+        cmd.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    let mut input = child.stdin.take().ok_or("sem entrada")?;
+    let output = child.stdout.take().ok_or("sem saída")?;
+    let (send, receive) = mpsc::channel();
+    thread::spawn(move || {
+        let found = BufReader::new(output)
+            .lines()
+            .map_while(Result::ok)
+            .find_map(|line| parse_commands(&line));
+        let _ = send.send(found);
+    });
+    let asked = input.write_all(
+        b"{\"type\":\"control_request\",\"request_id\":\"1\",\"request\":{\"subtype\":\"initialize\"}}\n",
+    );
+    let found = receive.recv_timeout(Duration::from_secs(20));
+    let _ = child.kill();
+    let _ = child.wait();
+    asked.map_err(|e| e.to_string())?;
+    found.ok().flatten().ok_or_else(|| "O Claude não respondeu".into())
+}
+
+/// Hooks that report what Claude is doing. They only write to the file named by
+/// CAIS_STATUS, and `--settings` adds them on top of the user's own settings.
+pub fn hook_settings() -> Value {
+    let set = |status: &str| {
+        json!([{ "hooks": [{ "type": "command", "command": format!("printf {status} > \"$CAIS_STATUS\"") }] }])
+    };
+    json!({ "hooks": {
+        "SessionStart": [{ "hooks": [{
+            "type": "command",
+            "command": "cat > \"$CAIS_STATUS.session\"; printf idle > \"$CAIS_STATUS\""
+        }] }],
+        "UserPromptSubmit": set("working"),
+        "PostToolUse": set("working"),
+        "PermissionRequest": set("waiting"),
+        "Notification": [
+            { "matcher": "permission_prompt|elicitation_dialog", "hooks": [{ "type": "command", "command": "printf waiting > \"$CAIS_STATUS\"" }] },
+            { "matcher": "idle_prompt", "hooks": [{ "type": "command", "command": "printf done > \"$CAIS_STATUS\"" }] }
+        ],
+        "Stop": set("done"),
+        "SessionEnd": set("idle"),
+    }})
+}
+
+#[derive(Serialize)]
+pub struct Conversation {
+    id: String,
+    title: String,
+    modified: u64,
+}
+
+const HEAD: u64 = 256 * 1024;
+const TAIL: u64 = 128 * 1024;
+
+/// Transcripts can be tens of megabytes; the title is always near one of the ends.
+fn read_ends(path: &Path) -> Option<(String, String)> {
+    let mut file = File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    let mut head = Vec::new();
+    Read::by_ref(&mut file).take(HEAD).read_to_end(&mut head).ok()?;
+    let mut tail = Vec::new();
+    file.seek(SeekFrom::Start(len.saturating_sub(TAIL))).ok()?;
+    file.take(TAIL).read_to_end(&mut tail).ok()?;
+    Some((
+        String::from_utf8_lossy(&head).into_owned(),
+        String::from_utf8_lossy(&tail).into_owned(),
+    ))
+}
+
+fn user_text(entry: &Value) -> Option<String> {
+    if entry["type"] != "user" || entry["isMeta"] == true || entry["isSidechain"] == true {
+        return None;
+    }
+    let content = &entry["message"]["content"];
+    let text = content.as_str().or_else(|| {
+        content
+            .as_array()?
+            .iter()
+            .find(|part| part["type"] == "text")?["text"]
+            .as_str()
+    })?;
+    let text = text.trim();
+    // "<command-name>…" and similar are injected by the CLI
+    (!text.is_empty() && !text.starts_with('<'))
+        .then(|| text.lines().next().unwrap_or("").chars().take(120).collect())
+}
+
+fn title(head: &str, tail: &str) -> Option<String> {
+    let parse = |line: &str| serde_json::from_str::<Value>(line).ok();
+    let named = |key: &str| {
+        tail.lines()
+            .rev()
+            .filter(|l| l.contains(key))
+            .find_map(|l| parse(l)?[key].as_str().map(str::to_string))
+    };
+    named("customTitle")
+        .or_else(|| named("aiTitle"))
+        .or_else(|| head.lines().filter_map(parse).find_map(|e| user_text(&e)))
+        .or_else(|| tail.lines().filter_map(parse).find_map(|e| user_text(&e)))
+}
+
+#[tauri::command(async)]
+pub fn claude_history(path: String) -> Vec<Conversation> {
+    let mut files: Vec<(u64, PathBuf)> = fs::read_dir(projects_dir().join(encode(&path)))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "jsonl"))
+        .filter_map(|e| {
+            let modified = e.metadata().ok()?.modified().ok()?;
+            Some((modified.duration_since(UNIX_EPOCH).ok()?.as_secs(), e.path()))
+        })
+        .collect();
+    files.sort_by(|a, b| b.0.cmp(&a.0));
+    files
+        .into_iter()
+        .take(40)
+        .filter_map(|(modified, path)| {
+            let (head, tail) = read_ends(&path)?;
+            Some(Conversation {
+                id: path.file_stem()?.to_string_lossy().into_owned(),
+                title: title(&head, &tail)?,
+                modified,
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encodes_like_claude() {
+        assert_eq!(encode("/Users/a/meu_app.com"), "-Users-a-meu-app-com");
+    }
+
+    #[test]
+    fn slash_only_sessions_can_be_resumed() {
+        assert!(has_entries("{\"type\":\"mode\"}\n{\"parentUuid\":null,\"type\":\"system\"}"));
+        assert!(!has_entries("{\"type\":\"mode\"}"));
+    }
+
+    #[test]
+    fn reads_the_command_list() {
+        assert_eq!(parse_commands("Bem-vindo ao zsh"), None);
+        assert_eq!(parse_commands("{\"type\":\"system\"}"), None);
+        let line = r#"{"type":"control_response","response":{"response":{"commands":[{"name":"model","description":"d","argumentHint":"[m]"},{"name":"__x"}]}}}"#;
+        let expected = SlashCommand { name: "model".into(), description: "d".into(), hint: "[m]".into() };
+        assert_eq!(parse_commands(line), Some(vec![expected]));
+    }
+
+    #[test]
+    fn title_prefers_latest_generated_one() {
+        let tail = "cut-off json}\n{\"type\":\"ai-title\",\"aiTitle\":\"velho\"}\n{\"type\":\"ai-title\",\"aiTitle\":\"novo\"}";
+        assert_eq!(title("", tail).as_deref(), Some("novo"));
+    }
+
+    #[test]
+    fn title_falls_back_to_first_real_message() {
+        let head = "{\"type\":\"user\",\"message\":{\"content\":\"<command-name>/clear\"}}\n{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"arruma o login\\nagora\"}]}}";
+        assert_eq!(title(head, head).as_deref(), Some("arruma o login"));
+        assert_eq!(title("{\"type\":\"system\"}", ""), None);
+    }
+}
