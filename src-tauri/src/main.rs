@@ -1,0 +1,115 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod claude;
+mod projects;
+mod pty;
+mod spotify;
+mod update;
+
+use std::{fs, path::PathBuf};
+use tauri::{
+    menu::{AboutMetadata, Menu, PredefinedMenuItem, Submenu},
+    AppHandle, Manager,
+};
+
+fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+/// Returns the saved workspace. An unreadable file is set aside, never overwritten.
+#[tauri::command(async)]
+fn load_state(app: AppHandle) -> Result<Option<serde_json::Value>, String> {
+    let path = data_dir(&app)?.join("state.json");
+    let Ok(text) = fs::read_to_string(&path) else {
+        return Ok(None);
+    };
+    match serde_json::from_str(&text) {
+        Ok(value) => Ok(Some(value)),
+        Err(_) => {
+            let _ = fs::rename(&path, path.with_file_name("state.broken.json"));
+            Ok(None)
+        }
+    }
+}
+
+// Runs on the main thread so that successive saves cannot be reordered.
+#[tauri::command]
+fn save_state(app: AppHandle, state: serde_json::Value) -> Result<(), String> {
+    let path = data_dir(&app)?.join("state.json");
+    let tmp = path.with_extension("tmp");
+    fs::write(&tmp, state.to_string()).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &path).map_err(|e| e.to_string())
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        // Custom menu: the default one binds ⌘W to "close window", which the app
+        // needs for closing a single pane.
+        .menu(|app| {
+            let app_menu = Submenu::with_items(
+                app,
+                "Cais",
+                true,
+                &[
+                    &PredefinedMenuItem::about(app, Some("Sobre o Cais"), Some(AboutMetadata::default()))?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::hide(app, Some("Ocultar Cais"))?,
+                    &PredefinedMenuItem::hide_others(app, Some("Ocultar outros"))?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::quit(app, Some("Encerrar Cais"))?,
+                ],
+            )?;
+            let edit = Submenu::with_items(
+                app,
+                "Editar",
+                true,
+                &[
+                    &PredefinedMenuItem::cut(app, Some("Recortar"))?,
+                    &PredefinedMenuItem::copy(app, Some("Copiar"))?,
+                    &PredefinedMenuItem::paste(app, Some("Colar"))?,
+                    &PredefinedMenuItem::select_all(app, Some("Selecionar tudo"))?,
+                ],
+            )?;
+            let window = Submenu::with_items(
+                app,
+                "Janela",
+                true,
+                &[
+                    &PredefinedMenuItem::minimize(app, Some("Minimizar"))?,
+                    &PredefinedMenuItem::fullscreen(app, Some("Tela cheia"))?,
+                ],
+            )?;
+            Menu::with_items(app, &[&app_menu, &edit, &window])
+        })
+        .setup(|app| {
+            let dir = data_dir(app.handle())?;
+            app.manage(pty::Ptys::new(&dir)?);
+            app.manage(update::Updater::new());
+            pty::watch(app.handle().clone());
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            load_state,
+            save_state,
+            pty::spawn,
+            pty::write,
+            pty::resize,
+            pty::ack,
+            pty::kill,
+            projects::list_candidates,
+            projects::branches,
+            claude::claude_history,
+            claude::claude_commands,
+            spotify::spotify_state,
+            spotify::spotify_send,
+            update::update_available,
+            update::update_install,
+        ])
+        .run(tauri::generate_context!())
+        .expect("failed to start Cais");
+}
