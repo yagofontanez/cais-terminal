@@ -2,6 +2,10 @@
 name = "cais"
 version = "0.1.0"
 edition = "2021"
+description = "A macOS terminal for working on many projects in one window, with Claude Code built in"
+license = "MIT"
+repository = "https://github.com/yagofontanez/cais-terminal"
+publish = false
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

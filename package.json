@@ -2,6 +2,10 @@
   "name": "cais",
   "private": true,
   "version": "0.1.0",
+  "description": "A macOS terminal for working on many projects in one window, with Claude Code built in",
+  "license": "MIT",
+  "author": "Yago Fontanez",
+  "repository": "github:yagofontanez/cais-terminal",
   "type": "module",
   "scripts": {
     "dev": "vite",
