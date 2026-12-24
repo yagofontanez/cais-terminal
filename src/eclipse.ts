@@ -4,7 +4,7 @@ const VERTEX = "attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }"
 const FRAGMENT = `
 precision highp float;
 uniform vec2 center;
-uniform float radius, time, light, flare, energy, height, day, ready;
+uniform float radius, time, flow, light, flare, energy, rest, burst, height, day, ready;
 uniform sampler2D moon;
 uniform vec3 fire, halo, rim, top, bottom, canvas;
 const float PI = 3.14159265;
@@ -35,16 +35,22 @@ void main(){
   vec2 dir = p / max(r, 1e-4);
   float d = max(r - 1., 0.), lr = log(max(r, .5));
   // Sampling noise by direction only stretches it into rays
-  float big = noise(vec3(dir * 1.7 + 5., time * .035));
-  float rays = noise(vec3(dir * 8. + 20., lr * .8 - time * .06)) * .5
-             + noise(vec3(dir * 22. + 40., lr * 1.3 - time * .1)) * .32
-             + noise(vec3(dir * 60. + 90., lr * 1.6 - time * .14)) * .18;
-  float reach = mix(.4, 1.7, big) * (1. + energy * .3);
+  float big = noise(vec3(dir * 1.7 + 5., flow * .035));
+  float rays = noise(vec3(dir * 8. + 20., lr * .8 - flow * .06)) * .5
+             + noise(vec3(dir * 22. + 40., lr * 1.3 - flow * .1)) * .32
+             + noise(vec3(dir * 60. + 90., lr * 1.6 - flow * .14)) * .18;
+  float reach = mix(.4, 1.7, big) * (1. + energy * .45);
   float outside = smoothstep(-1.2, 1.2, (r - 1.) * radius);
   float body = exp(-d / (.33 * reach)) * (.5 + 1.15 * (rays - .42) * min(d * 4., 1.) * 1.7);
   float glow = max(body, 0.);
   float bead = distance(p, vec2(-.669, .743)); // the diamond ring: last bead of sun at the edge
-  float spark = (exp(-pow(bead / .05, 2.)) * 1.3 + exp(-bead / .15) * .45) * (.8 + flare * 1.6);
+  float spark = (exp(-pow(bead / .05, 2.)) * 1.3 + exp(-bead / .15) * .45) * (.8 + flare * (1.5 + .8 * sin(time * 3.2)));
+  // Working: a hot arc runs around the edge, with a tail behind it
+  float behind = mod(atan(dir.y, dir.x) + time * .9, 2. * PI);
+  float arc = energy * exp(-behind / .8) * smoothstep(0., .12, behind) * (exp(-d / .022) + exp(-d / .13) * .55);
+  // Finished: one ring of light leaves the disc
+  float away = 1. - burst;
+  float wave = away * away * (.25 + rays * 1.5) * smoothstep(0., .06, burst) * exp(-pow((r - 1. - burst * 1.5) / (.03 + burst * .22), 2.));
   vec3 sky = mix(bottom, top, gl_FragCoord.y / height);
 
   vec2 soil = r < 1.02 ? ground(p / max(r, 1.)) : vec2(0.);
@@ -53,7 +59,7 @@ void main(){
   vec3 dark = mix(vec3(.62), rim, .45) * (.22 + soil.x) * (.012 + .27 * soil.y * soil.y) + (fire * .12 + halo * .14) * edge;
   dark = mix(vec3(0.), dark, ready);
 
-  vec3 night = sky + (1. - outside) * dark + outside * (halo * exp(-d / 1.5) * .4 + fire * glow * .95 + rim * exp(-d / .03) * .85);
+  vec3 night = sky + (1. - outside) * dark + outside * (halo * exp(-d / 1.5) * .4 + fire * glow * .95 + rim * exp(-d / .03) * (.85 + rest * .7) + mix(rim, vec3(1.), .35) * arc * 1.7 + mix(fire, rim, .35) * wave * 1.1);
   night += spark * mix(vec3(1., .95, .88), rim, .4);
   vec2 cell = floor(gl_FragCoord.xy / 2.);
   night += step(.9986, hash(vec3(cell, 7.))) * hash(vec3(cell, 3.)) * smoothstep(1.3, 2.2, r) * .4;
@@ -64,6 +70,7 @@ void main(){
   vec3 noon = mix(sky, mix(fire, vec3(1.), .72), exp(-d / 1.1) * .6);
   noon = mix(noon, mix(fire, vec3(1.), .18), clamp(glow * .95, 0., .85));
   noon = mix(noon, fire, exp(-d / .02) * .7);
+  noon = mix(noon, fire, clamp(arc * .9 + wave * .5 + rest * exp(-d / .04) * .35, 0., .9));
   vec3 shadow = mix(sky, mix(fire, halo, .35), .30) * .80;
   vec3 pale = mix(shadow, vec3(1.), clamp(.12 + soil.y * 1.08, 0., 1.)) * mix(mix(vec3(.74), fire, .16) * 1.06, vec3(1.04), soil.x);
   pale = mix(pale, mix(fire, vec3(1.), .55), edge * .35);
@@ -79,14 +86,18 @@ void main(){
 export type Scene = {
   /** Where the disc sits, in CSS pixels from the top left. */
   x: number; y: number; radius: number;
-  light: number; flare: number; energy: number;
+  light: number;
+  /** Waiting for the user, working, and finished but not seen yet; each 0 or 1. */
+  flare: number; energy: number; rest: number;
+  /** How many answers ended so far: a wave leaves the disc each time it goes up. */
+  finished: number;
   corona: Corona;
   theme: Theme;
   /** Keep drifting; otherwise it draws only until it settles. */
   alive: boolean;
 };
 
-const NUMBERS = ["x", "y", "radius", "light", "flare", "energy"] as const;
+const NUMBERS = ["x", "y", "radius", "light", "flare", "energy", "rest"] as const;
 const COLORS = ["fire", "halo", "rim", "top", "bottom", "canvas"] as const;
 const rgb = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255);
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -112,7 +123,7 @@ export function createEclipse(canvas: HTMLCanvasElement) {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(gl.getAttribLocation(program, "p"), 2, gl.FLOAT, false, 0, 0);
     uniforms = Object.fromEntries(
-      ["center", "time", "height", "radius", "light", "flare", "energy", "day", "ready", ...COLORS].map((n) => [n, gl.getUniformLocation(program, n)]),
+      ["center", "time", "flow", "burst", "height", "radius", "light", "flare", "energy", "rest", "day", "ready", ...COLORS].map((n) => [n, gl.getUniformLocation(program, n)]),
     );
   };
   setup();
@@ -137,6 +148,10 @@ export function createEclipse(canvas: HTMLCanvasElement) {
   let frame = 0;
   let last = 0;
   let time = 40;
+  /** Time for the rays, which runs faster while an agent works. */
+  let flow = 40;
+  /** How far the wave went, from 0 to 1. */
+  let burst = 1;
 
   const goals = (s: Scene): Record<string, number[]> => ({
     ...Object.fromEntries(NUMBERS.map((k) => [k, [s[k]]])),
@@ -151,13 +166,17 @@ export function createEclipse(canvas: HTMLCanvasElement) {
     if (!target) return;
     const goal = goals(target);
     const elapsed = Math.min(t - last, 100) / 1000;
-    let moving = false;
+    let moving = burst < 1;
     // Slow drift does not need 60 frames per second; movement does.
     for (const key in goal)
       goal[key].forEach((g, i) => (moving ||= Math.abs(g - now[key][i]) > (Math.abs(g) + 1) * 0.0015));
     if (!moving && t - last < 38) return void (frame = requestAnimationFrame(draw));
     last = t;
-    if (!calm.matches) time += elapsed;
+    if (!calm.matches) {
+      time += elapsed;
+      flow += elapsed * (1 + now.energy[0] * 1.8);
+    }
+    burst = Math.min(1, burst + elapsed / 2.4);
     const ease = moving && !calm.matches ? 1 - Math.exp(-elapsed * 5.5) : 1;
     for (const key in goal) now[key] = now[key].map((v, i) => v + (goal[key][i] - v) * ease);
 
@@ -167,7 +186,9 @@ export function createEclipse(canvas: HTMLCanvasElement) {
     gl.uniform1f(uniforms.radius, now.radius[0] * scale);
     gl.uniform1f(uniforms.height, canvas.height);
     gl.uniform1f(uniforms.time, time);
-    for (const k of ["light", "flare", "energy", "day", "ready"]) gl.uniform1f(uniforms[k], now[k][0]);
+    gl.uniform1f(uniforms.flow, flow);
+    gl.uniform1f(uniforms.burst, burst);
+    for (const k of ["light", "flare", "energy", "rest", "day", "ready"]) gl.uniform1f(uniforms[k], now[k][0]);
     for (const k of COLORS) gl.uniform3fv(uniforms[k], now[k]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (moving || (target.alive && !calm.matches)) frame = requestAnimationFrame(draw);
@@ -189,6 +210,7 @@ export function createEclipse(canvas: HTMLCanvasElement) {
   return (scene: Scene) => {
     // On resize the disc should stick to its place instead of chasing it
     if (!target) now = goals(scene);
+    else if (scene.finished > target.finished && !calm.matches) burst = 0;
     target = scene;
     wake();
   };

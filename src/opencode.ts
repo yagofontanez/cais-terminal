@@ -260,6 +260,7 @@ export class OpenCodeChat extends Chat {
         remember(this.context.root, this.commands!);
       } else if (update.sessionUpdate === "config_option_update") this.setup(update);
       else if (update.sessionUpdate === "current_mode_update") this.mode = update.currentModeId;
+      else if (update.sessionUpdate === "usage_update") this.usage = { used: update.used, size: update.size, cost: update.cost?.amount ?? this.usage.cost };
       else if (this.past) this.past.push(update);
       else this.items = follow(this.items, update);
     } else if (m.id !== undefined) {
@@ -300,6 +301,7 @@ export class OpenCodeChat extends Chat {
       if (stopped) this.note("Você parou aqui");
     }
     if (failure) this.note(failure, true);
+    if (!this.answering) this.finish(!stopped && !failure);
     this.changed();
     if (!this.titled && !failure) void this.name();
   }
@@ -321,12 +323,14 @@ export class OpenCodeChat extends Chat {
       const opened = await this.create();
       this.setup(opened);
       this.items = [];
+      this.usage = {};
       this.titled = false;
       this.events.title(null);
     } catch (error) {
       this.note((error as Error).message, true);
     }
     this.since = null;
+    this.finish(true);
     this.changed();
   }
 

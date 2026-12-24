@@ -258,9 +258,9 @@ fn title(head: &str, tail: &str) -> Option<String> {
         .or_else(|| tail.lines().filter_map(parse).find_map(|e| user_text(&e)))
 }
 
-#[tauri::command(async)]
-pub fn claude_history(path: String) -> Vec<Conversation> {
-    let mut files: Vec<(u64, PathBuf)> = fs::read_dir(projects_dir().join(encode(&path)))
+/// Transcripts of a folder and when they last changed, the newest first.
+pub fn transcripts(path: &str) -> Vec<(u64, PathBuf)> {
+    let mut files: Vec<(u64, PathBuf)> = fs::read_dir(projects_dir().join(encode(path)))
         .into_iter()
         .flatten()
         .flatten()
@@ -272,15 +272,20 @@ pub fn claude_history(path: String) -> Vec<Conversation> {
         .collect();
     files.sort_by(|a, b| b.0.cmp(&a.0));
     files
+}
+
+pub fn title_of(path: &Path) -> Option<String> {
+    let (head, tail) = read_ends(path)?;
+    title(&head, &tail)
+}
+
+#[tauri::command(async)]
+pub fn claude_history(path: String) -> Vec<Conversation> {
+    transcripts(&path)
         .into_iter()
         .take(40)
         .filter_map(|(modified, path)| {
-            let (head, tail) = read_ends(&path)?;
-            Some(Conversation {
-                id: path.file_stem()?.to_string_lossy().into_owned(),
-                title: title(&head, &tail)?,
-                modified,
-            })
+            Some(Conversation { id: path.file_stem()?.to_string_lossy().into_owned(), title: title_of(&path)?, modified })
         })
         .collect()
 }

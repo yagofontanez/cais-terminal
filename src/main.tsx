@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { installKeys } from "./keys";
 import { start } from "./store";
+import { startTray } from "./tray";
 
 // Cell size is measured once, so the font has to be there before the first terminal.
 await Promise.all([
@@ -14,4 +15,5 @@ await Promise.all([
 ]).catch(() => {});
 await start();
 installKeys();
+void startTray();
 createRoot(document.getElementById("root")!).render(<App />);

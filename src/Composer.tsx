@@ -5,6 +5,8 @@ import { AttachIcon, CloseIcon, FileIcon, SendIcon, StopIcon } from "./icons";
 
 /** Who receives files dropped on the window: a pane id or "home". */
 export const drops = new Map<string, (paths: string[]) => void>();
+/** Puts a message back in the field, before what is already there. */
+export const refill = new Map<string, (draft: Draft) => void>();
 /** What was being written, kept while another tab is on screen. */
 const drafts = new Map<string, Draft>();
 const EMPTY: Draft = { text: "", attachments: [] };
@@ -31,7 +33,8 @@ type Props = {
   label: string;
   sendLabel: string;
   commands: (open: boolean) => { list: SlashCommand[]; state: string };
-  onSend: (draft: Draft) => void;
+  /** `now` when sent with ⌘, for who can also wait. */
+  onSend: (draft: Draft, now: boolean) => void;
   /** "!" typed first, and Backspace on an empty shell line. */
   onShell?: (shell: boolean) => void;
   /** Shows a stop button in place of send while there is nothing written. */
@@ -73,12 +76,21 @@ export function Composer({ id, active, shell = false, placeholder, label, sendLa
       if (shell) setDraft((d) => ({ ...d, text: `${d.text}${paths.map(quote).join(" ")} ` }));
       else void attach(fromPaths(paths));
     });
-    return () => void drops.delete(id);
+    refill.set(id, (back) => {
+      setDraft((d) => ({ text: [back.text, d.text].filter(Boolean).join("\n\n"), attachments: [...back.attachments, ...d.attachments] }));
+      field.current?.focus();
+    });
+    return () => {
+      drops.delete(id);
+      refill.delete(id);
+    };
   }, [id, shell]);
 
-  const send = (message = text) => {
+  const send = (message = text, now = false) => {
     if (reading) return;
-    onSend({ text: message.trim(), attachments: shell ? [] : attachments });
+    // Sending can take this field off the screen before the state below is kept
+    drafts.delete(id);
+    onSend({ text: message.trim(), attachments: shell ? [] : attachments }, now);
     setDraft(EMPTY);
   };
   const empty = !text.trim() && !attachments.length;
@@ -170,7 +182,7 @@ export function Composer({ id, active, shell = false, placeholder, label, sendLa
             }
             if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
             e.preventDefault();
-            if (!onStop || !empty) send();
+            if (!onStop || !empty) send(text, e.metaKey);
           }}
         />
         <div className="composer-bar">

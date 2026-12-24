@@ -342,10 +342,14 @@ pub fn attachment_save(app: AppHandle, request: Request<'_>) -> Result<String, S
     // Sent as UTF-8 bytes in hex, since headers only take ASCII
     let name = request.headers().get("x-name").and_then(|v| v.to_str().ok()).unwrap_or("");
     let name: Vec<u8> = (0..name.len() / 2).filter_map(|i| u8::from_str_radix(name.get(i * 2..i * 2 + 2)?, 16).ok()).collect();
+    save_attachment(&app, &String::from_utf8_lossy(&name), bytes)
+}
+
+pub fn save_attachment(app: &AppHandle, name: &str, bytes: &[u8]) -> Result<String, String> {
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e| e.to_string())?.as_nanos();
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("attachments").join(stamp.to_string());
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let path = dir.join(safe_name(&String::from_utf8_lossy(&name)));
+    let path = dir.join(safe_name(name));
     fs::write(&path, bytes).map_err(|e| e.to_string())?;
     Ok(path.to_string_lossy().into_owned())
 }

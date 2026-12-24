@@ -290,7 +290,7 @@ pub struct Info {
 }
 
 #[cfg(target_os = "macos")]
-fn process_info(pid: i32) -> (Option<String>, Option<String>) {
+pub fn process_info(pid: i32) -> (Option<String>, Option<String>) {
     use std::{ffi::CStr, mem};
     unsafe {
         let mut name = [0u8; 256];
@@ -315,7 +315,7 @@ fn process_info(pid: i32) -> (Option<String>, Option<String>) {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn process_info(pid: i32) -> (Option<String>, Option<String>) {
+pub fn process_info(pid: i32) -> (Option<String>, Option<String>) {
     let name = fs::read_to_string(format!("/proc/{pid}/comm")).ok();
     let cwd = fs::read_link(format!("/proc/{pid}/cwd")).ok();
     (

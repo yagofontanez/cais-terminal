@@ -2,41 +2,14 @@ import { type CSSProperties, memo, type ReactNode, useEffect, useLayoutEffect, u
 import { AGENTS, type Ask, type Chat, type Item, type Tool } from "./chat";
 import { chats } from "./chats";
 import { COMMON, NEW } from "./commands";
-import { Composer } from "./Composer";
-import { ChevronIcon, FileIcon } from "./icons";
+import { Composer, refill } from "./Composer";
+import { Diff } from "./Diff";
+import { ChevronIcon, CloseIcon, CoinIcon, EditIcon, FileIcon, SendIcon } from "./icons";
 import type { Pane } from "./layout";
-import { Code, Copy, languageOf, Markdown } from "./Markdown";
+import { Code, Copy, Markdown } from "./Markdown";
+import { amount, dollars } from "./money";
 import { actions, agentOf, firstInput, getState, type Project, useStore } from "./store";
 import { always, count, describe, hunks } from "./tools";
-
-function Diff({ tool }: { tool: Pick<Tool, "name" | "input" | "patch"> }) {
-  const list = hunks(tool);
-  const many = new Set(list.map((h) => h.file)).size > 1;
-  return (
-    <div className="diff">
-      {list.map((hunk, h) => {
-        const language = languageOf((many && hunk.file) || String(tool.input.file_path ?? ""));
-        let before = hunk.oldStart;
-        let after = hunk.newStart;
-        return (
-          <div key={h} className="hunk">
-            {many && hunk.file !== list[h - 1]?.file && <p>{hunk.file}</p>}
-            {hunk.lines.slice(0, 600).map((line, i) => {
-              const sign = line[0];
-              const number = sign === "-" ? before++ : (sign === "+" || before++, after++);
-              return (
-                <div key={i} data-sign={sign === " " ? undefined : sign}>
-                  <i>{hunk.newStart ? number : ""}</i>
-                  <Code code={line.slice(1) || " "} language={language} />
-                </div>
-              );
-            })}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
 
 const isEdit = (tool: Pick<Tool, "name">) => tool.name === "Edit" || tool.name === "Write";
 
@@ -226,6 +199,44 @@ function Choice({ label, value, options, onChange }: { label: string; value: str
   );
 }
 
+/** What the agent does next, in order. */
+function Queue({ chat }: { chat: Chat }) {
+  const { queue, paused, since } = chat;
+  if (!queue.length) return null;
+  return (
+    <section className="queue" aria-label="Fila de mensagens">
+      <header>
+        <h2>{paused ? "Fila em pausa" : queue.length === 1 ? "Depois desta resposta" : `Depois desta resposta, ${queue.length} mensagens`}</h2>
+        {paused && <button onClick={() => chat.resumeQueue()}>Continuar</button>}
+      </header>
+      <ol>
+        {queue.map(({ id, draft }) => (
+          <li key={id}>
+            <span title={draft.text}>{draft.text || "Só anexos"}</span>
+            {!!draft.attachments.length && <small>{draft.attachments.length === 1 ? "1 anexo" : `${draft.attachments.length} anexos`}</small>}
+            <button className="tool" aria-label="Editar" title="Editar" onClick={() => refill.get(chat.id)?.(chat.unqueue(id)!)}><EditIcon /></button>
+            <button className="tool" aria-label="Enviar agora" title={since !== null ? "Enviar agora, sem esperar a resposta terminar" : "Enviar agora"} onClick={() => chat.send(chat.unqueue(id)!)}><SendIcon /></button>
+            <button className="tool" aria-label="Tirar da fila" title="Tirar da fila" onClick={() => chat.unqueue(id)}><CloseIcon /></button>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Spent({ chat }: { chat: Chat }) {
+  const { cost, used, size } = chat.usage;
+  if (cost === undefined && !used) return null;
+  const full = used && size ? Math.min(1, used / size) : null;
+  const context = used ? `Contexto: ${amount(used)}${size ? ` de ${amount(size)}` : ""} tokens` : "";
+  return (
+    <button type="button" className="spent" title={[context, "Ver uso e custo (⌘U)"].filter(Boolean).join("\n")} onClick={() => actions.overlay({ type: "usage" })}>
+      {full === null ? <CoinIcon /> : <i style={{ "--full": full } as CSSProperties} role="img" aria-label={`${Math.round(full * 100)}% do contexto usado`} />}
+      {cost !== undefined && <span>{dollars(cost)}</span>}
+    </button>
+  );
+}
+
 /** Finds text in the conversation, with the same calls the terminal search has. */
 export function chatSearch(pane: string) {
   const highlights = (CSS as any).highlights as Map<string, unknown> | undefined;
@@ -372,22 +383,25 @@ export function ChatView({ pane, project, active }: { pane: Pane; project: Proje
       </div>
       <div className="dock">
         {away && <button className="to-end" onClick={toEnd}>Ir para o fim <ChevronIcon /></button>}
+        <Queue chat={chat} />
         <Composer
           id={pane.id}
           active={free}
           label={`Mensagem para o ${agent}`}
           sendLabel="Enviar"
-          placeholder={since !== null ? `Escreva para complementar enquanto o ${agent} trabalha` : "Responda, peça outra coisa ou arraste um arquivo"}
+          placeholder={since !== null ? "Deixe o próximo pedido pronto (⌘↵ envia agora)" : "Responda, peça outra coisa ou arraste um arquivo"}
           commands={() => ({ list: commands, state: chat.commands ? "ready" : "loading" })}
           onStop={since !== null ? () => chat.interrupt() : undefined}
-          onSend={(draft) => {
+          onSend={(draft, now) => {
             if (!draft.text && !draft.attachments.some((a) => !a.error)) return;
-            chat.send(draft);
+            if (now) chat.send(draft);
+            else chat.enqueue(draft);
             toEnd();
           }}
         >
           {!!modes.length && <Choice label="Modo de permissão" value={mode} options={modes} onChange={(m) => chat.setMode(m)} />}
           <span className="where" />
+          <Spent chat={chat} />
           {!!models.length && (
             <Choice
               label="Modelo"

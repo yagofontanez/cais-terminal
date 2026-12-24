@@ -1,20 +1,18 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { quote } from "./attachments";
-import { drops } from "./Composer";
+import { deliver, homeId } from "./deliver";
 import { createEclipse } from "./eclipse";
 import { Header } from "./Header";
 import { ProjectHome, Welcome } from "./Home";
 import { leaves } from "./layout";
 import { Overlays } from "./Overlays";
 import { Panes } from "./Panes";
+import { Side } from "./Side";
 import { Sidebar } from "./Sidebar";
 import { activity, currentProject, currentTab, currentTheme, useStore } from "./store";
-import { terminals } from "./term";
 import { accentOf, corona } from "./theme";
 
-/** Files dropped on a conversation or the start screen are attached; on a terminal, typed as paths. */
 function useFileDrop() {
   useEffect(() => {
     const mark = (target?: Element | null) => {
@@ -25,15 +23,10 @@ function useFileDrop() {
       if (payload.type === "leave") return mark();
       const { x, y } = payload.position.toLogical(window.devicePixelRatio);
       const pane = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-pane]")?.dataset.pane ?? currentTab()?.active;
-      const id = pane ?? `home-${currentProject()?.id}`;
+      const id = pane ?? homeId();
       if (payload.type !== "drop") return mark(document.querySelector(pane ? `[data-pane="${pane}"] .composer` : ".home .composer"));
       mark();
-      if (!payload.paths.length) return;
-      const attach = drops.get(id);
-      if (attach) return attach(payload.paths);
-      const target = terminals.get(id);
-      target?.term.paste(`${payload.paths.map(quote).join(" ")} `);
-      target?.term.focus();
+      if (payload.paths.length) deliver(id, payload.paths);
     });
     return () => void stop.then((f) => f());
   }, []);
@@ -84,21 +77,25 @@ function Eclipse() {
   const theme = currentTheme(state);
   const doing = activity(state.projects.flatMap((p) => p.tabs.flatMap((t) => leaves(t.root))), state);
   const left = state.sidebar ? SIDEBAR : 0;
+  const share = state.side && project ? 1 - state.sideWidth : 1;
+  const busy = doing === "working" || doing === "waiting";
 
   useLayoutEffect(() => void (show.current = createEclipse(canvas.current!)), []);
   useLayoutEffect(() => {
-    const stage = { w: w - left, h: h - HEADER };
+    const stage = { w: (w - left) * share, h: h - HEADER };
     show.current?.({
       ...(home
         ? { x: left + stage.w / 2, y: HEADER + stage.h * 0.44, radius: Math.min(stage.h * 0.37, stage.w * 0.36), light: 1 }
-        : { x: left + stage.w * 0.86, y: HEADER + stage.h * 0.1, radius: stage.h * 0.34, light: 0.24 }),
+        : { x: left + stage.w * 0.86, y: HEADER + stage.h * 0.1, radius: stage.h * 0.34, light: busy ? 0.36 : 0.24 }),
       corona: corona(project?.corona ?? 0),
       theme,
       flare: doing === "waiting" ? 1 : 0,
       energy: doing === "working" ? 1 : 0,
-      alive: home || doing === "working" || doing === "waiting",
+      rest: doing === "done" ? 1 : 0,
+      finished: state.finished,
+      alive: home || busy,
     });
-  }, [w, h, left, home, project?.corona, doing, theme]);
+  }, [w, h, left, home, project?.corona, doing, theme, share, state.finished]);
   return <canvas className="eclipse" ref={canvas} aria-hidden />;
 }
 
@@ -116,8 +113,11 @@ export function App() {
       {state.sidebar && <Sidebar />}
       <main>
         <Header />
-        <div className="stage">
-          {!project ? <Welcome /> : tab ? <Panes key={tab.id} project={project} tab={tab} /> : <ProjectHome key={project.id} project={project} />}
+        <div className="work">
+          <div className="stage">
+            {!project ? <Welcome /> : tab ? <Panes key={tab.id} project={project} tab={tab} /> : <ProjectHome key={project.id} project={project} />}
+          </div>
+          {project && <Side project={project} />}
         </div>
       </main>
       <Overlays />

@@ -4,5 +4,10 @@
 <dict>
   <key>NSAppleEventsUsageDescription</key>
   <string>O Cais usa isto para mostrar e controlar a música do Spotify.</string>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
 </dict>
 </plist>

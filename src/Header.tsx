@@ -1,5 +1,5 @@
 import { AGENTS } from "./chat";
-import { BranchIcon, ChatIcon, ClaudeIcon, HistoryIcon, ShellIcon, SidebarIcon, SplitIcon } from "./icons";
+import { BranchIcon, ChatIcon, ClaudeIcon, GlobeIcon, HistoryIcon, ShellIcon, SidebarIcon, SplitIcon } from "./icons";
 import { isChat, leaves } from "./layout";
 import { actions, agentOf, currentProject, currentTab, paneTitle, useStore } from "./store";
 
@@ -20,11 +20,17 @@ export function Header() {
             <span aria-hidden>/</span>
             <strong>{pane ? paneTitle(pane, project, state) : "Nova conversa"}</strong>
           </div>
-          {branch && <span className="branch"><BranchIcon /> {branch}</span>}
+          {branch && (
+            <button className="branch" aria-pressed={state.side === "review"} title="Revisar mudanças (⌘G)" onClick={() => actions.side("review")}>
+              <BranchIcon /> <span>{branch}</span>
+              {state.changes > 0 && <b aria-label={state.changes === 1 ? "1 arquivo alterado" : `${state.changes} arquivos alterados`}>{state.changes}</b>}
+            </button>
+          )}
           <div className="tools">
             {pane?.kind === "claude" && (
               <button className="tool" aria-label={toggle} title={toggle} onClick={() => actions.toggleView()}><ChatIcon /></button>
             )}
+            <button className="tool" aria-label="Prévia do site" title="Prévia do site (⌘E)" aria-pressed={state.side === "preview"} onClick={() => actions.side("preview")}><GlobeIcon /></button>
             <button className="tool" aria-label="Nova conversa" title="Nova conversa (⌘N)" onClick={() => actions.home()}><ClaudeIcon /></button>
             <button className="tool" aria-label="Novo terminal" title="Novo terminal (⌘T)" onClick={() => actions.newTab("shell")}><ShellIcon /></button>
             <button className="tool" aria-label="Dividir" title="Dividir (⌘D)" onClick={() => actions.split("row")}><SplitIcon /></button>

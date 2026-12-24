@@ -2,11 +2,15 @@
 
 mod chat;
 mod claude;
+mod git;
 mod opencode;
+mod preview;
 mod projects;
 mod pty;
 mod spotify;
+mod tray;
 mod update;
+mod usage;
 
 use std::{fs, path::PathBuf};
 use tauri::{
@@ -94,6 +98,7 @@ fn main() {
             app.manage(pty::Ptys::new(&dir)?);
             app.manage(update::Updater::new());
             pty::watch(app.handle().clone());
+            tray::create(app.handle())?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -116,6 +121,25 @@ fn main() {
             claude::claude_history,
             claude::claude_commands,
             opencode::opencode_history,
+            git::git_review,
+            git::git_changes,
+            git::git_accept,
+            git::git_unaccept,
+            git::git_discard,
+            git::git_restore,
+            git::git_commit,
+            git::git_push,
+            git::git_message,
+            preview::preview_servers,
+            preview::preview_open,
+            preview::preview_place,
+            preview::preview_go,
+            preview::preview_page,
+            preview::preview_capture,
+            preview::preview_close,
+            tray::tray_update,
+            usage::usage,
+            usage::usage_of,
             spotify::spotify_state,
             spotify::spotify_send,
             update::update_available,

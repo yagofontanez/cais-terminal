@@ -2,11 +2,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ago, useHistory } from "./Home";
-import { AgentIcon, ClaudeIcon, FolderIcon, HistoryIcon, MusicIcon, ShellIcon, SplitIcon, ThemeIcon } from "./icons";
+import { AgentIcon, BranchIcon, ClaudeIcon, CoinIcon, FolderIcon, GlobeIcon, HistoryIcon, MusicIcon, ShellIcon, SplitIcon, ThemeIcon } from "./icons";
 import { score } from "./search";
 import { actions, currentProject, getState, type Overlay, type Project, useStore } from "./store";
 import { Moon } from "./Sidebar";
 import { accentOf, corona, CORONAS, resolveTheme, type Theme, THEMES } from "./theme";
+import { UsageContent } from "./UsageDialog";
 import { sendSpotify } from "./useSpotify";
 
 const close = () => actions.overlay(null);
@@ -118,6 +119,9 @@ function Palette() {
           { key: "right", label: "Dividir para a direita", hint: "⌘D", icon: <SplitIcon />, run: () => actions.split("row") },
           { key: "down", label: "Dividir para baixo", hint: "⇧⌘D", icon: <SplitIcon />, run: () => actions.split("col") },
           { key: "next", label: "Ir para a conversa que precisa de você", hint: "⌘J", icon: <ClaudeIcon />, run: actions.nextAttention },
+          { key: "review", label: "Revisar mudanças e fazer commit", hint: "⌘G", icon: <BranchIcon />, run: () => actions.side("review") },
+          { key: "preview", label: "Prévia do site", hint: "⌘E", icon: <GlobeIcon />, run: () => actions.side("preview") },
+          { key: "usage", label: "Uso e custo", hint: "⌘U", icon: <CoinIcon />, run: () => actions.overlay({ type: "usage" }) },
           { key: "view", label: "Alternar entre a conversa e o terminal do Claude ou opencode", icon: <ClaudeIcon />, run: () => actions.toggleView() },
           { key: "play", label: "Spotify: tocar ou pausar", icon: <MusicIcon />, run: () => void sendSpotify("playpause") },
           { key: "skip", label: "Spotify: próxima faixa", icon: <MusicIcon />, run: () => void sendSpotify("next") },
@@ -197,6 +201,14 @@ function Appearance() {
   );
 }
 
+const Usage = () => (
+  <Modal className="usage" label="Uso e custo">
+    <h1>Uso e custo</h1>
+    <p>Preço de tabela da API. Se você usa assinatura, é uma estimativa, não uma cobrança.</p>
+    <UsageContent />
+  </Modal>
+);
+
 function ProjectMenu({ id, x, y }: { id: string; x: number; y: number }) {
   const project = useStore().projects.find((p) => p.id === id);
   const [name, setName] = useState(project?.name ?? "");
@@ -248,6 +260,7 @@ export function Overlays() {
     case "history": return <History />;
     case "appearance": return <Appearance />;
     case "menu": return <ProjectMenu id={overlay.project} x={overlay.x} y={overlay.y} />;
+    case "usage": return <Usage />;
     case "confirm": return <Confirm overlay={overlay} />;
     default: return null;
   }

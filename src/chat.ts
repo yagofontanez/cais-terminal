@@ -1,5 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { type Draft, fromContent, type Shown, toContent } from "./attachments";
+import { type Draft, fromContent, fromPaths, type Shown, toContent } from "./attachments";
 import { COMMON, type SlashCommand } from "./commands";
 
 export type Hunk = { oldStart: number; newStart: number; lines: string[]; /** Set when one change covers many files. */ file?: string };
@@ -23,6 +23,11 @@ export type Ask = { id: string; tool: string; input: Record<string, any>; descri
 export type ModeOption = [value: string, label: string, about: string];
 export type Model = { value: string; resolvedModel?: string; displayName: string; description: string; supportsAutoMode?: boolean };
 export type Mode = "default" | "acceptEdits" | "plan" | "auto" | string;
+
+/** Counted by the agent itself, at the list price of the API. */
+export type Usage = { /** In dollars, since the conversation began. */ cost?: number; /** Tokens the model has to read again, out of `size`. */ used?: number; size?: number; /** By model, since the conversation began. */ models?: Record<string, { inputTokens?: number; outputTokens?: number; cacheReadInputTokens?: number; cacheCreationInputTokens?: number; costUSD?: number }> };
+/** A message written ahead, sent when the agent finishes. */
+export type Queued = { id: string; draft: Draft };
 
 export type Agent = "claude" | "opencode";
 export const AGENTS: Record<Agent, string> = { claude: "Claude", opencode: "opencode" };
@@ -137,6 +142,11 @@ export const settle = (items: Item[]): Item[] =>
 export type ChatContext = { root: string; project: string; session?: string; titled: boolean; trusted: boolean; first?: Draft; /** Model to start new conversations with. */ model?: string };
 export type Events = { title: (title: string | null) => void; terminal: (command: string) => void; history: () => void; model: (model: string) => void };
 
+const storage = globalThis.localStorage as Storage | undefined;
+const queueKey = (id: string) => `queue:${id}`;
+/** For a conversation that is gone for good. */
+export const forgetQueue = (id: string) => storage?.removeItem(queueKey(id));
+
 /** A conversation outlives its place on screen, like a terminal does. */
 export abstract class Chat {
   abstract readonly agent: Agent;
@@ -151,6 +161,10 @@ export abstract class Chat {
   loading = true;
   /** The user has not said yet whether an agent may run in this folder. */
   untrusted = false;
+  usage: Usage = {};
+  queue: Queued[] = [];
+  /** The queue waits for the user, because the last answer did not end well. */
+  paused = false;
   /** Why the agent is not running, if it is not. */
   ended: string | null = null;
   version = 0;
@@ -159,7 +173,7 @@ export abstract class Chat {
   protected waiting: Draft[] = [];
   protected disposed = false;
   protected titled: boolean;
-  protected session?: string;
+  session?: string;
   private listeners = new Set<() => void>();
   private frame = 0;
 
@@ -171,7 +185,54 @@ export abstract class Chat {
   /** Apart from the constructor, which runs before the fields of a subclass exist. */
   begin() {
     if (this.context.first) this.send(this.context.first);
+    void this.recover();
     void this.start(true);
+  }
+
+  /** Messages of a queue left behind when the app closed. They wait for the user. */
+  private async recover() {
+    const saved: { text: string; paths: string[] }[] = JSON.parse(storage?.getItem(queueKey(this.id)) ?? "[]");
+    if (!saved.length) return;
+    const old = await Promise.all(saved.map(async ({ text, paths }) => ({ id: next(), draft: { text, attachments: await fromPaths(paths) } })));
+    this.paused = true;
+    this.setQueue([...old, ...this.queue]);
+  }
+  private setQueue(queue: Queued[]) {
+    this.queue = queue;
+    if (!queue.length) this.paused = false;
+    if (queue.length) storage?.setItem(queueKey(this.id), JSON.stringify(queue.map(({ draft }) => ({ text: draft.text, paths: draft.attachments.filter((a) => a.path).map((a) => a.path) }))));
+    else storage?.removeItem(queueKey(this.id));
+    this.changed();
+  }
+
+  /** Sends now, or right after what the agent is doing. */
+  enqueue(draft: Draft) {
+    if (this.since === null) return this.send(draft);
+    this.setQueue([...this.queue, { id: next(), draft }]);
+  }
+  /** Takes a message out of the queue, to edit, send now or give up on. */
+  unqueue(id: string): Draft | undefined {
+    const found = this.queue.find((q) => q.id === id);
+    if (found) this.setQueue(this.queue.filter((q) => q !== found));
+    return found?.draft;
+  }
+  resumeQueue() {
+    this.paused = false;
+    this.advance();
+    this.changed();
+  }
+  private advance() {
+    const [first, ...rest] = this.queue;
+    if (!first || this.paused || this.since !== null || this.ended !== null) return;
+    this.setQueue(rest);
+    this.send(first.draft);
+    // It did not start an answer, so nothing would call for the next one
+    if (this.since === null && rest.length) this.paused = true;
+  }
+  /** An answer ended. After a stop or an error, the next message may not make sense anymore. */
+  protected finish(well: boolean) {
+    if (!well && this.queue.length) this.paused = true;
+    this.advance();
   }
 
   subscribe = (listener: () => void) => {
@@ -244,6 +305,7 @@ export abstract class Chat {
     this.since = null;
     this.asks = [];
     this.items = settle(this.items);
+    this.finish(false);
     this.changed();
   }
 
@@ -299,8 +361,17 @@ export class ClaudeChat extends Chat {
   protected async recall() {
     const past = await invoke<any[]>("chat_transcript", { cwd: this.context.root, session: this.session });
     this.items = [...settle(past.reduce(read, [] as Item[])), ...this.items];
+    past.forEach((m) => this.measure(m));
     this.loading = false;
     this.changed();
+    const before = past.length ? await invoke<{ cost: number } | null>("usage_of", { cwd: this.context.root, session: this.session }) : null;
+    if (before) this.usage = { cost: before.cost, ...this.usage };
+  }
+
+  /** What the model read for its last step is what the conversation takes up. */
+  private measure(m: any) {
+    const u = m.type === "assistant" && !m.parent_tool_use_id ? m.message.usage : null;
+    if (u) this.usage = { ...this.usage, used: (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0) || this.usage.used };
   }
 
   protected hello() {
@@ -312,6 +383,8 @@ export class ClaudeChat extends Chat {
   }
 
   protected receive(m: any) {
+    let ended: boolean | null = null;
+    this.measure(m);
     if (m.type === "control_response") {
       const { request_id: id, subtype, response, error } = m.response;
       if (subtype === "error") {
@@ -337,6 +410,7 @@ export class ClaudeChat extends Chat {
     } else if (m.type === "conversation_reset") {
       this.items = [];
       this.titled = false;
+      this.usage = {};
       this.events.title(null);
     } else if (m.type === "system" && m.subtype === "init") {
       this.session = m.session_id;
@@ -350,6 +424,8 @@ export class ClaudeChat extends Chat {
       this.asks = [];
       // Messages written meanwhile are answered next
       this.since = m.queued_turn_count ? Date.now() : null;
+      if (this.since === null) ended = !m.is_error;
+      this.usage = { ...this.usage, cost: m.total_cost_usd ?? this.usage.cost, models: m.modelUsage ?? this.usage.models, size: m.modelUsage?.[this.model]?.contextWindow ?? this.usage.size };
       const failed = m.is_error && m.terminal_reason !== "aborted_streaming" && m.terminal_reason !== "aborted_tools";
       const why = typeof m.result === "string" ? m.result : (m.errors ?? []).join("\n");
       const last = this.items.at(-1);
@@ -357,6 +433,7 @@ export class ClaudeChat extends Chat {
     } else if (m.isReplay && m.local_command_run?.command === "model") {
       return; // the model button already shows it
     } else this.items = read(this.items, m);
+    if (ended !== null) this.finish(ended);
     this.changed();
   }
 

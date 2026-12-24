@@ -3,20 +3,21 @@ import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useSyncExternalStore } from "react";
 import type { Draft } from "./attachments";
-import { type Agent, AGENTS } from "./chat";
+import { type Agent, AGENTS, forgetQueue } from "./chat";
 import { chats } from "./chats";
 import { isChat, leaves, neighbor, type Node, type Pane, removePane, setRatio, type Side, splitPane, updatePane } from "./layout";
 import { terminals } from "./term";
 import { CORONAS, resolveTheme, themeVariables } from "./theme";
 
 export type Tab = { id: string; root: Node; active: string };
-export type Project = { id: string; path: string; name: string; corona: number; tabs: Tab[]; activeTab: string | null; /** Agents may run here without asking first. */ trusted?: boolean };
+export type Project = { id: string; path: string; name: string; corona: number; tabs: Tab[]; activeTab: string | null; /** Agents may run here without asking first. */ trusted?: boolean; /** Last address seen in the preview. */ preview?: string };
 export type Info = { process?: string; busy: boolean; cwd?: string; status?: string; session?: string };
 export type Activity = "waiting" | "working" | "done" | null;
 export type Overlay =
   | { type: "palette" }
   | { type: "history" }
   | { type: "appearance" }
+  | { type: "usage" }
   | { type: "menu"; project: string; x: number; y: number }
   | { type: "confirm"; title: string; body: string; action: string; run: () => void }
   | null;
@@ -33,18 +34,26 @@ export type State = {
   agent: Agent;
   /** Last model picked in opencode, which does not remember it between conversations. */
   opencodeModel?: string;
+  /** Share of the window the side panel takes. */
+  sideWidth: number;
   // below: not saved
   info: Record<string, Info>;
   unseen: Record<string, true>;
   branches: Record<string, string>;
   overlay: Overlay;
   finding: boolean;
+  /** What is open next to the conversation. */
+  side: "review" | "preview" | null;
+  /** Files changed in the current project. */
+  changes: number;
+  /** Goes up each time an agent finishes. */
+  finished: number;
   update: "none" | "available" | "installing";
 };
 
 let state: State = {
-  ready: false, projects: [], activeProject: null, sidebar: true, fontSize: 13, theme: "eclipse", agent: "claude",
-  info: {}, unseen: {}, branches: {}, overlay: null, finding: false, update: "none",
+  ready: false, projects: [], activeProject: null, sidebar: true, fontSize: 13, theme: "eclipse", agent: "claude", sideWidth: 0.46,
+  info: {}, unseen: {}, branches: {}, overlay: null, finding: false, side: null, changes: 0, finished: 0, update: "none",
 };
 /** Waiting for its pane to start; see newTab. */
 export const firstInput = new Map<string, Draft>();
@@ -54,21 +63,22 @@ let saveTimer = 0;
 function save(): Promise<unknown> {
   clearTimeout(saveTimer);
   saveTimer = 0;
-  const { projects, activeProject, sidebar, fontSize, theme, agent, opencodeModel } = state;
-  return invoke("save_state", { state: { version: 1, projects, activeProject, sidebar, fontSize, theme, agent, opencodeModel } });
+  const { projects, activeProject, sidebar, fontSize, theme, agent, opencodeModel, sideWidth } = state;
+  return invoke("save_state", { state: { version: 1, projects, activeProject, sidebar, fontSize, theme, agent, opencodeModel, sideWidth } });
 }
 
 function set(patch: Partial<State>) {
   const persist =
-    state.ready && (["projects", "activeProject", "sidebar", "fontSize", "theme", "agent", "opencodeModel"] as const).some((k) => k in patch && patch[k] !== state[k]);
+    state.ready && (["projects", "activeProject", "sidebar", "fontSize", "theme", "agent", "opencodeModel", "sideWidth"] as const).some((k) => k in patch && patch[k] !== state[k]);
   state = { ...state, ...patch };
   listeners.forEach((l) => l());
   if (persist && !saveTimer) saveTimer = window.setTimeout(() => void save(), 300);
 }
 
 export const getState = () => state;
+export const subscribe = (listener: () => void) => (listeners.add(listener), () => void listeners.delete(listener));
 export const useStore = () =>
-  useSyncExternalStore((l) => (listeners.add(l), () => listeners.delete(l)), getState);
+  useSyncExternalStore(subscribe, getState);
 
 const systemLight = window.matchMedia("(prefers-color-scheme: light)");
 export const currentTheme = (s = state) => resolveTheme(s.theme, systemLight.matches);
@@ -151,6 +161,7 @@ function dropPanes(panes: Pane[]) {
   for (const { id } of panes) {
     void terminals.close(id);
     void chats.close(id);
+    forgetQueue(id);
     delete info[id];
     delete unseen[id];
   }
@@ -196,6 +207,10 @@ function detachPane(id: string) {
 export const actions = {
   overlay: (overlay: Overlay) => set({ overlay, finding: false }),
   find: (finding: boolean) => set({ finding }),
+  /** Opens a side panel, or closes it if it is the one open. */
+  side: (side: State["side"]) => set({ side: side === state.side || !currentProject() ? null : side }),
+  resizeSide: (width: number) => set({ sideWidth: Math.min(0.72, Math.max(0.28, width)) }),
+  setChanges: (changes: number) => changes !== state.changes && set({ changes }),
   toggleSidebar: () => set({ sidebar: !state.sidebar }),
 
   zoom(delta: number) {
@@ -231,8 +246,9 @@ export const actions = {
   selectProject(id: string) {
     set({ activeProject: id, finding: false });
     markSeen();
+    void refreshChanges();
   },
-  updateProject(id: string, patch: Partial<Pick<Project, "name" | "corona" | "trusted">>) {
+  updateProject(id: string, patch: Partial<Pick<Project, "name" | "corona" | "trusted" | "preview">>) {
     setProject(id, (p) => ({ ...p, ...patch }));
     if (patch.corona !== undefined) actions.restyle();
   },
@@ -386,6 +402,16 @@ async function refreshBranches() {
   if (JSON.stringify(branches) !== JSON.stringify(state.branches)) set({ branches });
 }
 
+let counting = false;
+async function refreshChanges() {
+  const path = currentProject()?.path;
+  if (!path || !state.branches[path]) return actions.setChanges(0);
+  if (counting || document.hidden) return;
+  counting = true;
+  const changes = await invoke<number>("git_changes", { path }).finally(() => (counting = false));
+  if (path === currentProject()?.path) actions.setChanges(changes);
+}
+
 async function checkUpdate() {
   if (state.update !== "none") return;
   if (await invoke<boolean>("update_available")) set({ update: "available" });
@@ -394,13 +420,15 @@ async function checkUpdate() {
 export async function start() {
   await listen<Record<string, Info>>("panes", ({ payload }) => {
     const unseen = { ...state.unseen };
+    let { finished } = state;
     const visible = document.hasFocus() ? visiblePanes() : [];
     for (const [id, info] of Object.entries(payload)) {
       const before = state.info[id]?.status;
+      if (info.status === "done" && before && before !== "done") finished++;
       if (info.status !== "done") delete unseen[id];
       else if (before && before !== "done" && !visible.includes(id)) unseen[id] = true;
     }
-    set({ info: payload, unseen });
+    set({ info: payload, unseen, finished });
     for (const [id, info] of Object.entries(payload)) {
       if (info.session) patchPane(id, { session: info.session });
       else if (info.cwd && locate(id)?.pane.kind === "shell") patchPane(id, { cwd: info.cwd });
@@ -418,6 +446,7 @@ export async function start() {
     theme: saved?.theme ?? "eclipse",
     agent: saved?.agent ?? "claude",
     opencodeModel: saved?.opencodeModel,
+    sideWidth: saved?.sideWidth ?? 0.46,
   });
   applyTheme();
   systemLight.addEventListener("change", () => {
@@ -427,8 +456,9 @@ export async function start() {
   });
   set({ ready: true });
 
-  void refreshBranches();
-  window.setInterval(refreshBranches, 3000);
+  const refresh = () => refreshBranches().then(refreshChanges);
+  void refresh();
+  window.setInterval(refresh, 3000);
   void checkUpdate();
   window.setInterval(checkUpdate, 15000);
   window.addEventListener("focus", markSeen);
