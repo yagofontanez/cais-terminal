@@ -56,6 +56,12 @@ Projetos e abas ficam em `~/Library/Application Support/dev.cais.terminal/state.
 Na tela inicial, `/` abre a lista de atalhos: os comuns primeiro, depois as skills, os plugins e os comandos do projeto,
 informados pelo próprio Claude Code. Enter roda, Tab completa para escrever os argumentos, Esc fecha a lista.
 
+## Conversas
+
+O Cais desenha a conversa: respostas formatadas, diferenças nos arquivos, permissões e perguntas respondidas com um clique.
+Para anexar imagens, PDFs e outros arquivos, arraste, cole ou use o botão de clipe. O botão no topo leva a mesma conversa
+para o terminal do Claude e de volta. Antes de rodar o Claude numa pasta que ele ainda não conhece, o Cais pergunta se você confia nela.
+
 ## Atualizar
 
 Depois de `pnpm app:build`, o Cais instalado percebe a versão nova em até 15 segundos e mostra o botão Atualizar no topo.
@@ -86,6 +92,8 @@ ou enquanto algum Claude trabalha ou espera resposta; no resto do tempo fica par
 ## Código
 
 - `src-tauri/src/pty.rs`: processos, fluxo de saída, status e notificações
+- `src-tauri/src/chat.rs` e `src/chat.ts`: processo do Claude e mensagens da conversa
+- `src/Conversation.tsx`, `src/Composer.tsx` e `src/attachments.ts`: aparência da conversa, escrita e anexos
 - `src-tauri/src/claude.rs`: hooks e histórico de conversas
 - `src/store.ts`: estado e ações; `src/layout.ts`: divisões; `src/term.ts`: xterm
 - `src-tauri/src/spotify.rs`: Spotify

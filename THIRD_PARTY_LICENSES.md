@@ -8,6 +8,8 @@ Cais is MIT licensed (see [LICENSE](LICENSE)). It is built on these projects, wh
 | [portable-pty](https://github.com/wezterm/wezterm) | MIT |
 | [serde](https://github.com/serde-rs/serde), [serde_json](https://github.com/serde-rs/json), [libc](https://github.com/rust-lang/libc) | MIT or Apache-2.0 |
 | [xterm.js](https://github.com/xtermjs/xterm.js) and its addons | MIT |
+| [marked](https://github.com/markedjs/marked) | MIT |
+| [highlight.js](https://github.com/highlightjs/highlight.js) | BSD-3-Clause |
 | [React](https://github.com/facebook/react) | MIT |
 | [Geist and Geist Mono](https://github.com/vercel/geist-font) | [OFL-1.1](licenses/Geist-OFL.txt), [OFL-1.1](licenses/GeistMono-OFL.txt) |
 | Moon maps in `src/moon.jpg` and `src/moon-disc.webp`: [CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/), NASA's Scientific Visualization Studio | Public domain |

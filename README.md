@@ -8,7 +8,9 @@ A macOS terminal for working on many projects in one window, with Claude Code bu
 
 - Every project keeps its own tabs, splits and Claude conversations, and they come back when you reopen the app
 - The sidebar shows which Claude is working, waiting for you or done
-- Type `/` on the start screen for Claude's commands, skills and plugins
+- Claude's conversations are drawn by Cais: readable answers, diffs, and permissions and questions you answer with a click
+- Attach images, PDFs and other files: drag them in, paste them or use the clip button
+- Type `/` for Claude's commands, skills and plugins
 - Eight themes, light and dark, and a color for each project
 - Spotify player that works with free accounts
 
@@ -71,7 +73,10 @@ To add a theme, add an entry to `THEMES` in `src/theme.ts`. The tests check that
 Rust (Tauri 2, portable-pty) runs the processes. React and xterm.js draw the interface.
 
 Each Claude tab runs `claude` in the project folder with its own conversation ID, resumed with `--resume` when the app
-reopens. Its status comes from hooks passed with `--settings`, so nothing in `~/.claude` is changed. Projects and tabs
+reopens. It runs without a
+terminal and exchanges JSON messages with Cais, which draws the conversation. The button in the header moves the same
+conversation to Claude's own terminal interface and back; there, its status comes from hooks passed with `--settings`.
+Cais never changes your Claude settings, and asks before running Claude in a folder it does not trust yet. Projects and tabs
 are saved in `~/Library/Application Support/dev.cais.terminal/state.json`.
 
 The player controls the Spotify app through AppleScript, with no login or API key. macOS asks for the Automation
@@ -80,6 +85,8 @@ permission the first time.
 | Path | What it does |
 | --- | --- |
 | `src-tauri/src/pty.rs` | Processes, output flow, status and notifications |
+| `src-tauri/src/chat.rs`, `src/chat.ts` | Conversations: the Claude process and its messages |
+| `src/Conversation.tsx`, `src/Composer.tsx`, `src/attachments.ts` | How a conversation looks, writing, attachments |
 | `src-tauri/src/claude.rs` | Hooks, history and slash commands |
 | `src-tauri/src/spotify.rs`, `update.rs` | Spotify, in-app update |
 | `src/store.ts` | State and actions |
