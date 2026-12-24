@@ -1,29 +1,26 @@
 import { type CSSProperties, memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { type Ask, type Chat, chats, type Item, type Tool } from "./chat";
-import { COMMON } from "./commands";
+import { AGENTS, type Ask, type Chat, type Item, type Tool } from "./chat";
+import { chats } from "./chats";
+import { COMMON, NEW } from "./commands";
 import { Composer } from "./Composer";
 import { ChevronIcon, FileIcon } from "./icons";
 import type { Pane } from "./layout";
 import { Code, Copy, languageOf, Markdown } from "./Markdown";
-import { actions, firstInput, type Project, useStore } from "./store";
+import { actions, agentOf, firstInput, getState, type Project, useStore } from "./store";
 import { always, count, describe, hunks } from "./tools";
 
-const MODES: [string, string, string][] = [
-  ["default", "Perguntar antes", "Pede permissão para editar e rodar comandos"],
-  ["acceptEdits", "Aceitar edições", "Edita arquivos sem perguntar"],
-  ["plan", "Planejar", "Só lê e propõe um plano"],
-  ["auto", "Automático", "O Claude decide quando precisa perguntar"],
-];
-
 function Diff({ tool }: { tool: Pick<Tool, "name" | "input" | "patch"> }) {
-  const language = languageOf(String(tool.input.file_path ?? ""));
+  const list = hunks(tool);
+  const many = new Set(list.map((h) => h.file)).size > 1;
   return (
     <div className="diff">
-      {hunks(tool).map((hunk, h) => {
+      {list.map((hunk, h) => {
+        const language = languageOf((many && hunk.file) || String(tool.input.file_path ?? ""));
         let before = hunk.oldStart;
         let after = hunk.newStart;
         return (
           <div key={h} className="hunk">
+            {many && hunk.file !== list[h - 1]?.file && <p>{hunk.file}</p>}
             {hunk.lines.slice(0, 600).map((line, i) => {
               const sign = line[0];
               const number = sign === "-" ? before++ : (sign === "+" || before++, after++);
@@ -177,7 +174,8 @@ function Permission({ chat, ask, root }: { chat: Chat; ask: Ask; root: string })
         </div>
       </div>
     );
-  const call = { name: ask.tool, input: ask.input };
+  const call = { name: ask.tool, input: ask.input, patch: ask.patch };
+  const edit = isEdit(call) && !!hunks(call).length;
   const { verb, target } = describe(call, root);
   const forever = always(ask.suggestions);
   return (
@@ -185,7 +183,7 @@ function Permission({ chat, ask, root }: { chat: Chat; ask: Ask; root: string })
       <h2>{ask.tool === "Bash" ? "Posso rodar este comando?" : isEdit(call) ? <>Posso alterar <code>{target}</code>?</> : <>Posso usar <b>{verb}</b>{target && <> em <code>{target}</code></>}?</>}</h2>
       {ask.tool === "Bash" && ask.input.description && <p>{ask.input.description}</p>}
       <div className="ask-body">
-        {isEdit(call) ? <Diff tool={call} /> : ask.tool === "Bash" ? <pre className="command"><Code code={String(ask.input.command)} language="bash" /></pre> : <pre><Code code={JSON.stringify(ask.input, null, 2)} language="json" /></pre>}
+        {edit ? <Diff tool={call} /> : ask.tool === "Bash" ? <pre className="command"><Code code={String(ask.input.command)} language="bash" /></pre> : <pre><Code code={JSON.stringify(ask.input, null, 2)} language="json" /></pre>}
       </div>
       <div className="ask-actions">
         <button className="primary" onClick={() => chat.allow(ask)}>Permitir</button>
@@ -207,14 +205,22 @@ function Elapsed({ since }: { since: number }) {
 }
 
 function Choice({ label, value, options, onChange }: { label: string; value: string; options: [string, string, string?][]; onChange: (value: string) => void }) {
-  const current = options.find(([v]) => v === value)?.[1] ?? value;
+  // "Fornecedor/Modelo": the list is grouped, and the button shows only the model
+  const split = (name: string) => /^([^/]+)\/(.+)$/.exec(name);
+  const chosen = options.find(([v]) => v === value)?.[1] ?? value;
+  const current = split(chosen)?.[2] ?? chosen;
+  const groups = [...new Set(options.map(([, name]) => split(name)?.[1] ?? ""))];
+  const list = (group: string) =>
+    options
+      .filter(([, name]) => (split(name)?.[1] ?? "") === group)
+      .map(([v, name, about]) => <option key={v} value={v}>{about ? `${name}: ${about}` : (split(name)?.[2] ?? name)}</option>);
   return (
     <label className="choice" title={label}>
       <span>{current}</span>
       <ChevronIcon />
       <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
         {!options.some(([v]) => v === value) && <option value={value}>{current}</option>}
-        {options.map(([v, name, about]) => <option key={v} value={v}>{about ? `${name}: ${about}` : name}</option>)}
+        {groups.map((g) => (g ? <optgroup key={g} label={g}>{list(g)}</optgroup> : list(g)))}
       </select>
     </label>
   );
@@ -263,16 +269,19 @@ export function ChatView({ pane, project, active }: { pane: Pane; project: Proje
     firstInput.delete(pane.id);
     return chats.open(
       pane.id,
-      () => ({ root: project.path, project: project.name, session: pane.session!, titled: !!pane.title, trusted: !!project.trusted, first }),
+      agentOf(pane),
+      () => ({ root: project.path, project: project.name, session: pane.session, model: getState().opencodeModel, titled: !!pane.title, trusted: !!project.trusted, first }),
       {
         title: (title) => (title ? actions.setTitle(pane.id, title) : actions.clearTitle(pane.id)),
         terminal: (command) => actions.toggleView(pane.id, command),
         history: () => actions.overlay({ type: "history" }),
+        model: actions.setOpencodeModel,
       },
     );
   });
   useSyncExternalStore(chat.subscribe, chat.snapshot);
-  const { items, asks, since, model, models, mode } = chat;
+  const { items, asks, since, model, models, mode, modes } = chat;
+  const agent = AGENTS[chat.agent];
   const free = active && !overlay && !finding;
 
   // Follows the answer while the end is in view
@@ -309,19 +318,19 @@ export function ChatView({ pane, project, active }: { pane: Pane; project: Proje
   }, [free, chat, pane.id]);
 
   const commands = useMemo(() => {
+    if (chat.agent === "opencode") return [NEW, ...(chat.commands ?? [])];
     const known = new Map(COMMON.map((c) => [c.name, c]));
     const reported = chat.commands ?? [];
     const names = new Set(reported.map((c) => c.name));
     return [...COMMON, ...reported.filter((c) => !known.has(c.name))].sort((a, b) => Number(names.has(b.name) && known.has(b.name)) - Number(names.has(a.name) && known.has(a.name)));
   }, [chat.commands]);
   const current = models.find((m) => m.resolvedModel === model && m.value !== "default") ?? models.find((m) => m.value === model);
-  const modes = MODES.filter(([value]) => value !== "auto" || current?.supportsAutoMode || mode === "auto");
   let status: ReactNode = null;
   if (chat.untrusted)
     status = (
       <div className="ask" role="alert">
         <h2>Você confia nesta pasta?</h2>
-        <p>O Claude pode ler, alterar e executar arquivos daqui, e as configurações do projeto podem rodar comandos sem perguntar. Continue só se você conhece a origem de <code>{project.path.replace(/^\/Users\/[^/]+/, "~")}</code>.</p>
+        <p>O {agent} pode ler, alterar e executar arquivos daqui, e as configurações do projeto podem rodar comandos sem perguntar. Continue só se você conhece a origem de <code>{project.path.replace(/^\/Users\/[^/]+/, "~")}</code>.</p>
         <div className="ask-actions">
           <button className="primary" onClick={() => (actions.updateProject(project.id, { trusted: true }), chat.trust())}>Confiar e continuar</button>
           <button onClick={() => actions.closePane()}>Fechar conversa</button>
@@ -331,7 +340,7 @@ export function ChatView({ pane, project, active }: { pane: Pane; project: Proje
   else if (chat.ended !== null)
     status = (
       <div className="ended" role="alert">
-        <p>O Claude parou.</p>
+        <p>O {agent} parou.</p>
         {chat.ended && <pre>{chat.ended}</pre>}
         <button onClick={() => chat.restart()}>Abrir de novo</button>
       </div>
@@ -354,6 +363,7 @@ export function ChatView({ pane, project, active }: { pane: Pane; project: Proje
         }}
       >
         <div className="column" ref={content}>
+          {!items.length && chat.loading && !!pane.title && <p className="blank">Abrindo a conversa</p>}
           {!items.length && !chat.loading && !chat.untrusted && chat.ended === null && <p className="blank">Conversa nova. Escreva abaixo para começar.</p>}
           {items.map((item) => <Entry key={item.id} item={item} root={project.path} />)}
           {asks.map((ask) => <Permission key={ask.id} chat={chat} ask={ask} root={project.path} />)}
@@ -365,9 +375,9 @@ export function ChatView({ pane, project, active }: { pane: Pane; project: Proje
         <Composer
           id={pane.id}
           active={free}
-          label="Mensagem para o Claude"
+          label={`Mensagem para o ${agent}`}
           sendLabel="Enviar"
-          placeholder={since !== null ? "Escreva para complementar enquanto o Claude trabalha" : "Responda, peça outra coisa ou arraste um arquivo"}
+          placeholder={since !== null ? `Escreva para complementar enquanto o ${agent} trabalha` : "Responda, peça outra coisa ou arraste um arquivo"}
           commands={() => ({ list: commands, state: chat.commands ? "ready" : "loading" })}
           onStop={since !== null ? () => chat.interrupt() : undefined}
           onSend={(draft) => {
@@ -376,7 +386,7 @@ export function ChatView({ pane, project, active }: { pane: Pane; project: Proje
             toEnd();
           }}
         >
-          <Choice label="Modo de permissão" value={mode} options={modes} onChange={(m) => chat.setMode(m)} />
+          {!!modes.length && <Choice label="Modo de permissão" value={mode} options={modes} onChange={(m) => chat.setMode(m)} />}
           <span className="where" />
           {!!models.length && (
             <Choice

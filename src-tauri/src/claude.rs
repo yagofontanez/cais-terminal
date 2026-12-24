@@ -202,6 +202,12 @@ pub struct Conversation {
     modified: u64,
 }
 
+impl Conversation {
+    pub fn new(id: String, title: String, modified: u64) -> Self {
+        Self { id, title, modified }
+    }
+}
+
 const HEAD: u64 = 256 * 1024;
 const TAIL: u64 = 128 * 1024;
 

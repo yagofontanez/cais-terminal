@@ -2,10 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { useCommands } from "./commands";
 import { Composer } from "./Composer";
-import { ClaudeIcon, HistoryIcon, ShellIcon } from "./icons";
+import { AGENTS } from "./chat";
+import { AgentIcon, ClaudeIcon, OpenCodeIcon, ShellIcon } from "./icons";
 import { actions, type Project, useStore } from "./store";
 
-export type Conversation = { id: string; title: string; modified: number };
+export type Conversation = { id: string; title: string; modified: number; agent?: "opencode" };
 
 const relative = new Intl.RelativeTimeFormat("pt-BR", { numeric: "auto" });
 export function ago(seconds: number): string {
@@ -16,13 +17,21 @@ export function ago(seconds: number): string {
 }
 
 /** Null while loading. */
-export function useHistory(path: string | undefined) {
+export function useHistory(project: Project | null | undefined) {
+  const path = project?.path;
+  const trusted = !!project?.trusted;
   const [list, setList] = useState<Conversation[] | null>(null);
   useEffect(() => {
     let current = true;
-    if (path) void invoke<Conversation[]>("claude_history", { path }).then((l) => current && setList(l));
+    const add = (found: Conversation[]) => current && setList((l) => [...(l ?? []), ...found].sort((a, b) => b.modified - a.modified));
+    setList(null);
+    if (path) {
+      void invoke<Conversation[]>("claude_history", { path }).then(add);
+      // Slower, since opencode has to start to tell
+      void invoke<Conversation[]>("opencode_history", { path, trusted }).then((l) => l.length && add(l.map((c) => ({ ...c, agent: "opencode" }))));
+    }
     return () => void (current = false);
-  }, [path]);
+  }, [path, trusted]);
   return list;
 }
 
@@ -40,22 +49,24 @@ export function Welcome() {
 }
 
 function Start({ project }: { project: Project }) {
-  const { overlay } = useStore();
+  const { overlay, agent } = useStore();
+  const opencode = agent === "opencode";
   const [shell, setShell] = useState(false);
   return (
     <Composer
       id={`home-${project.id}`}
       active={!overlay}
       shell={shell}
-      label={shell ? "Comando" : "Mensagem para o Claude"}
+      label={shell ? "Comando" : `Mensagem para o ${AGENTS[agent]}`}
       sendLabel={shell ? "Abrir terminal" : "Começar conversa"}
-      placeholder={shell ? "Comando para rodar neste projeto" : "Peça algo ao Claude, / para atalhos ou ! para o terminal"}
-      commands={(open) => useCommands(project.path, open)}
+      placeholder={shell ? "Comando para rodar neste projeto" : `Peça algo ao ${AGENTS[agent]}, / para atalhos ou ! para o terminal`}
+      commands={(open) => useCommands(project.path, open, opencode)}
       onShell={setShell}
-      onSend={(draft) => actions.newTab(shell ? "shell" : "claude", undefined, draft.text || draft.attachments.length ? draft : undefined)}
+      onSend={(draft) => actions.newTab(shell ? "shell" : "claude", opencode && !shell ? { agent } : undefined, draft.text || draft.attachments.length ? draft : undefined)}
     >
       <div className="modes" role="radiogroup" aria-label="Abrir em">
-        <button type="button" role="radio" aria-checked={!shell} onClick={() => setShell(false)}><ClaudeIcon /> Claude</button>
+        <button type="button" role="radio" aria-checked={!shell && !opencode} onClick={() => (setShell(false), actions.setAgent("claude"))}><ClaudeIcon /> Claude</button>
+        <button type="button" role="radio" aria-checked={!shell && opencode} onClick={() => (setShell(false), actions.setAgent("opencode"))}><OpenCodeIcon /> opencode</button>
         <button type="button" role="radio" aria-checked={shell} onClick={() => setShell(true)}><ShellIcon /> Terminal</button>
       </div>
       <span className="where">{project.path.replace(/^\/Users\/[^/]+/, "~")}</span>
@@ -64,7 +75,7 @@ function Start({ project }: { project: Project }) {
 }
 
 export function ProjectHome({ project }: { project: Project }) {
-  const history = useHistory(project.path);
+  const history = useHistory(project);
   return (
     <div className="home">
       <h1>O que vamos fazer em <b>{project.name}</b>?</h1>
@@ -72,8 +83,8 @@ export function ProjectHome({ project }: { project: Project }) {
       {!!history?.length && (
         <section className="recent" aria-label="Continuar uma conversa">
           {history.slice(0, 3).map((c) => (
-            <button key={c.id} onClick={() => actions.resume(c.id, c.title)}>
-              <HistoryIcon />
+            <button key={c.id} onClick={() => actions.resume(c.id, c.title, c.agent)}>
+              <AgentIcon of={c.agent} />
               <span>{c.title}</span>
               <time>{ago(c.modified)}</time>
             </button>

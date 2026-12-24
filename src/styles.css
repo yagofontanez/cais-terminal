@@ -370,6 +370,7 @@ header { background: linear-gradient(color-mix(in srgb, var(--canvas) 72%, trans
 .diff { padding: 8px 0; font-size: 0.95em; line-height: 1.6; }
 .hunk { width: max-content; min-width: 100%; }
 .hunk + .hunk { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.hunk > p { position: sticky; left: 0; padding: 4px 15px 6px; color: var(--muted); }
 .hunk > div { display: flex; padding-right: 15px; white-space: pre; }
 .hunk i { flex: none; width: 46px; padding-right: 14px; text-align: right; font: 0.86em/1.86 "Geist Mono Variable", monospace; color: var(--faint); user-select: none; }
 .hunk [data-sign="+"] { background: color-mix(in srgb, var(--add) 13%, transparent); }

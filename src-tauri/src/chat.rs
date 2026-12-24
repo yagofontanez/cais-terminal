@@ -1,7 +1,11 @@
-//! Conversations drawn by Cais itself. `claude` runs without a terminal and talks JSON, one
-//! message per line; the interface understands the messages, this file moves them and keeps
+//! Conversations drawn by Cais itself. Claude Code or opencode runs without a terminal and talks
+//! JSON, one message per line; the interface understands the messages, this file moves them and keeps
 //! track of what each conversation is doing.
-use crate::{claude, pty::Info};
+use crate::{
+    claude,
+    opencode::{Event, Requests},
+    pty::Info,
+};
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
@@ -28,11 +32,18 @@ struct Progress {
     session: Option<String>,
     /// Permission requests nobody answered yet.
     asking: HashSet<String>,
+    /// Present when the other side is opencode.
+    opencode: Option<Requests>,
 }
 
 impl Progress {
-    /// Follows a line written by Claude. False when the interface has no use for it.
+    /// Follows a line written by the agent. False when the interface has no use for it.
     fn read(&mut self, message: &Value) -> bool {
+        if let Some(requests) = &mut self.opencode {
+            let event = requests.read(message);
+            self.follow(event);
+            return true;
+        }
         match message["type"].as_str() {
             Some("system") => match message["subtype"].as_str() {
                 Some("init") => {
@@ -59,6 +70,10 @@ impl Progress {
 
     /// Follows a line written by the interface.
     fn write(&mut self, message: &Value) {
+        if let Some(requests) = &mut self.opencode {
+            let event = requests.write(message);
+            return self.follow(event);
+        }
         match message["type"].as_str() {
             Some("user") if self.asking.is_empty() => self.status = Some("working"),
             Some("control_response") => self.answered(&message["response"]["request_id"]),
@@ -67,8 +82,29 @@ impl Progress {
     }
 
     fn answered(&mut self, request: &Value) {
-        if request.as_str().is_some_and(|id| self.asking.remove(id)) && self.asking.is_empty() {
+        self.settle(request.as_str().unwrap_or_default());
+    }
+
+    fn settle(&mut self, request: &str) {
+        if self.asking.remove(request) && self.asking.is_empty() {
             self.status = Some("working");
+        }
+    }
+
+    fn follow(&mut self, event: Option<Event>) {
+        match event {
+            Some(Event::Session(id)) => self.session = Some(id),
+            Some(Event::Asked(id)) => {
+                self.asking.insert(id);
+                self.status = Some("waiting");
+            }
+            Some(Event::Answered(id)) => self.settle(&id),
+            Some(Event::Working) if self.asking.is_empty() => self.status = Some("working"),
+            Some(Event::Done) => {
+                self.asking.clear();
+                self.status = Some("done");
+            }
+            _ => {}
         }
     }
 }
@@ -103,8 +139,8 @@ impl Chat {
 pub struct Chats(Mutex<HashMap<String, Chat>>);
 
 impl Chats {
-    /// Project name and state of each conversation, for the sidebar and notifications.
-    pub fn inspect(&self) -> Vec<(String, String, Info)> {
+    /// Project, agent and state of each conversation, for the sidebar and notifications.
+    pub fn inspect(&self) -> Vec<(String, String, &'static str, Info)> {
         let chats = self.0.lock().unwrap();
         chats
             .iter()
@@ -115,7 +151,8 @@ impl Chats {
                     session: progress.session.clone(),
                     ..Info::default()
                 };
-                (id.clone(), chat.project.clone(), info)
+                let agent = if progress.opencode.is_some() { "opencode" } else { "Claude" };
+                (id.clone(), chat.project.clone(), agent, info)
             })
             .collect()
     }
@@ -132,30 +169,33 @@ pub struct OpenRequest {
     id: String,
     cwd: String,
     project: String,
-    session: String,
+    opencode: bool,
+    /// Claude takes the id it is given; opencode makes its own.
+    session: Option<String>,
 }
 
-/// Starts Claude. Its messages arrive on `output`; the last one is `{"type":"exit"}`.
+/// Starts the agent. Its messages arrive on `output`; the last one is `{"type":"exit"}`.
 #[tauri::command(async)]
 pub fn chat_open(chats: State<'_, Chats>, req: OpenRequest, output: Channel<String>) -> Result<(), String> {
     if !Path::new(&req.cwd).is_dir() {
         return Err(format!("A pasta {} não existe mais.", req.cwd));
     }
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    let flag = if claude::can_resume(&req.cwd, &req.session) { "--resume" } else { "--session-id" };
-    let mut cmd = Command::new(shell);
-    // A login shell, because apps opened from the Finder don't get the user's PATH
-    cmd.args([
-        "-i",
-        "-l",
-        "-c",
-        &format!(
+    let session = req.session.unwrap_or_default();
+    let run = if req.opencode {
+        "exec opencode acp".to_string()
+    } else {
+        let flag = if claude::can_resume(&req.cwd, &session) { "--resume" } else { "--session-id" };
+        format!(
             "exec claude -p --input-format stream-json --output-format stream-json --verbose \
              --include-partial-messages --permission-prompt-tool stdio {flag} \"$CAIS_SESSION\""
-        ),
-    ])
+        )
+    };
+    let mut cmd = Command::new(shell);
+    // A login shell, because apps opened from the Finder don't get the user's PATH
+    cmd.args(["-i", "-l", "-c", &run])
     .current_dir(&req.cwd)
-    .env("CAIS_SESSION", &req.session)
+    .env("CAIS_SESSION", &session)
     .stdin(Stdio::piped())
     .stdout(Stdio::piped())
     .stderr(Stdio::piped());
@@ -192,7 +232,7 @@ pub fn chat_open(chats: State<'_, Chats>, req: OpenRequest, output: Channel<Stri
         }
         last.join("\n")
     });
-    let progress = Arc::new(Mutex::new(Progress::default()));
+    let progress = Arc::new(Mutex::new(Progress { opencode: req.opencode.then(Requests::default), ..Progress::default() }));
     let follow = progress.clone();
     thread::spawn(move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
@@ -202,7 +242,11 @@ pub fn chat_open(chats: State<'_, Chats>, req: OpenRequest, output: Channel<Stri
                 break;
             }
         }
-        *follow.lock().unwrap() = Progress::default();
+        {
+            let mut progress = follow.lock().unwrap();
+            let opencode = progress.opencode.take().map(|_| Requests::default());
+            *progress = Progress { opencode, ..Progress::default() };
+        }
         let error = complaints.join().unwrap_or_default();
         let _ = output.send(serde_json::json!({ "type": "exit", "error": error }).to_string());
     });
@@ -223,7 +267,7 @@ pub fn chat_send(chats: State<'_, Chats>, id: String, line: String) -> Result<()
     if let Ok(message) = serde_json::from_str(&line) {
         chat.progress.lock().unwrap().write(&message);
     }
-    chat.input.send(line).map_err(|_| "O Claude foi encerrado.".to_string())
+    chat.input.send(line).map_err(|_| "A conversa foi encerrada.".to_string())
 }
 
 #[tauri::command(async)]
@@ -331,6 +375,25 @@ mod tests {
         p.write(&json!({ "type": "control_request" }));
         assert_eq!(p.status, Some("done"));
         assert!(!p.read(&json!({ "type": "system", "subtype": "hook_response" })));
+    }
+
+    #[test]
+    fn status_follows_opencode() {
+        let mut p = Progress { opencode: Some(Requests::default()), ..Progress::default() };
+        p.write(&json!({ "id": "1", "method": "session/new" }));
+        p.read(&json!({ "id": "1", "result": { "sessionId": "ses_a" } }));
+        assert_eq!((p.session.as_deref(), p.status), (Some("ses_a"), None));
+        p.write(&json!({ "id": "2", "method": "session/prompt" }));
+        p.write(&json!({ "id": "3", "method": "session/prompt" }));
+        assert_eq!(p.status, Some("working"));
+        // opencode numbers its own requests, starting at zero
+        p.read(&json!({ "id": 0, "method": "session/request_permission" }));
+        assert_eq!(p.status, Some("waiting"));
+        p.write(&json!({ "id": 0, "result": {} }));
+        p.read(&json!({ "id": "2", "result": {} }));
+        assert_eq!(p.status, Some("working"));
+        p.read(&json!({ "id": "3", "error": {} }));
+        assert_eq!(p.status, Some("done"));
     }
 
     #[test]

@@ -135,7 +135,7 @@ class Session {
 
   private async start() {
     this.started = true;
-    const { id, kind, session, cwd } = this.pane;
+    const { id, kind, session, cwd, agent } = this.pane;
     const { root, project, first } = this.context;
     const output = new Channel<ArrayBuffer>();
     let command = kind === "shell" ? first : undefined;
@@ -158,7 +158,7 @@ class Session {
     const { cols, rows } = this.term;
     try {
       await invoke("spawn", {
-        req: { id, cwd: cwd ?? root, root, project, session: kind === "claude" ? session : null, prompt: kind === "claude" ? first : null, light: !!this.context.theme.light, cols, rows },
+        req: { id, cwd: cwd ?? root, root, project, session: kind === "claude" ? session : null, opencode: agent === "opencode", prompt: kind === "claude" ? first : null, light: !!this.context.theme.light, cols, rows },
         output,
       });
       if (this.disposed) return void invoke("kill", { id });

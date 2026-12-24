@@ -3,13 +3,14 @@ import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useSyncExternalStore } from "react";
 import type { Draft } from "./attachments";
-import { chats } from "./chat";
+import { type Agent, AGENTS } from "./chat";
+import { chats } from "./chats";
 import { isChat, leaves, neighbor, type Node, type Pane, removePane, setRatio, type Side, splitPane, updatePane } from "./layout";
 import { terminals } from "./term";
 import { CORONAS, resolveTheme, themeVariables } from "./theme";
 
 export type Tab = { id: string; root: Node; active: string };
-export type Project = { id: string; path: string; name: string; corona: number; tabs: Tab[]; activeTab: string | null; /** Claude may run here without asking first. */ trusted?: boolean };
+export type Project = { id: string; path: string; name: string; corona: number; tabs: Tab[]; activeTab: string | null; /** Agents may run here without asking first. */ trusted?: boolean };
 export type Info = { process?: string; busy: boolean; cwd?: string; status?: string; session?: string };
 export type Activity = "waiting" | "working" | "done" | null;
 export type Overlay =
@@ -28,6 +29,10 @@ export type State = {
   fontSize: number;
   /** A theme id or "auto". */
   theme: string;
+  /** Who new conversations are with. */
+  agent: Agent;
+  /** Last model picked in opencode, which does not remember it between conversations. */
+  opencodeModel?: string;
   // below: not saved
   info: Record<string, Info>;
   unseen: Record<string, true>;
@@ -38,7 +43,7 @@ export type State = {
 };
 
 let state: State = {
-  ready: false, projects: [], activeProject: null, sidebar: true, fontSize: 13, theme: "eclipse",
+  ready: false, projects: [], activeProject: null, sidebar: true, fontSize: 13, theme: "eclipse", agent: "claude",
   info: {}, unseen: {}, branches: {}, overlay: null, finding: false, update: "none",
 };
 /** Waiting for its pane to start; see newTab. */
@@ -49,13 +54,13 @@ let saveTimer = 0;
 function save(): Promise<unknown> {
   clearTimeout(saveTimer);
   saveTimer = 0;
-  const { projects, activeProject, sidebar, fontSize, theme } = state;
-  return invoke("save_state", { state: { version: 1, projects, activeProject, sidebar, fontSize, theme } });
+  const { projects, activeProject, sidebar, fontSize, theme, agent, opencodeModel } = state;
+  return invoke("save_state", { state: { version: 1, projects, activeProject, sidebar, fontSize, theme, agent, opencodeModel } });
 }
 
 function set(patch: Partial<State>) {
   const persist =
-    state.ready && (["projects", "activeProject", "sidebar", "fontSize", "theme"] as const).some((k) => k in patch && patch[k] !== state[k]);
+    state.ready && (["projects", "activeProject", "sidebar", "fontSize", "theme", "agent", "opencodeModel"] as const).some((k) => k in patch && patch[k] !== state[k]);
   state = { ...state, ...patch };
   listeners.forEach((l) => l());
   if (persist && !saveTimer) saveTimer = window.setTimeout(() => void save(), 300);
@@ -126,8 +131,10 @@ export function activity(panes: Pane[], s = state): Activity {
   return found.find((a) => a === "waiting") ?? found.find((a) => a === "working") ?? found.find((a) => a === "done") ?? null;
 }
 
+export const agentOf = (pane: Pane): Agent => pane.agent ?? "claude";
+
 export function paneTitle(pane: Pane, project: Project, s = state): string {
-  if (pane.kind === "claude") return pane.title || "Claude";
+  if (pane.kind === "claude") return pane.title || AGENTS[agentOf(pane)];
   const info = s.info[pane.id];
   if (info?.busy && info.process) return /^\d+\.\d+/.test(info.process) ? "claude" : info.process;
   const cwd = info?.cwd ?? pane.cwd;
@@ -135,7 +142,7 @@ export function paneTitle(pane: Pane, project: Project, s = state): string {
 }
 
 const makePane = (kind: Pane["kind"], extra: Partial<Pane> = {}): Pane => ({
-  type: "pane", id: uid(), kind, ...(kind === "claude" ? { session: uid() } : {}), ...extra,
+  type: "pane", id: uid(), kind, ...(kind === "claude" && !extra.agent ? { session: uid() } : {}), ...extra,
 });
 
 function dropPanes(panes: Pane[]) {
@@ -152,14 +159,14 @@ function dropPanes(panes: Pane[]) {
 
 /** Asks first if closing would interrupt something that cannot be picked up again. */
 function guard(panes: Pane[], action: string, run: () => void, body?: string) {
-  const working = panes.some((p) => state.info[p.id]?.status === "working");
+  const working = panes.find((p) => state.info[p.id]?.status === "working");
   const process = panes.find((p) => p.kind === "shell" && state.info[p.id]?.busy);
   if (!working && !process) return run();
   set({
     overlay: {
       type: "confirm",
       action,
-      title: working ? "O Claude ainda está trabalhando" : `${state.info[process!.id].process ?? "Um processo"} ainda está rodando`,
+      title: working ? `O ${AGENTS[agentOf(working)]} ainda está trabalhando` : `${state.info[process!.id].process ?? "Um processo"} ainda está rodando`,
       body: body ?? (working ? "Fechar agora interrompe a tarefa. A conversa continua no histórico." : "Fechar agora encerra o processo."),
       run,
     },
@@ -196,6 +203,8 @@ export const actions = {
     set({ fontSize });
     actions.restyle();
   },
+  setAgent: (agent: Agent) => set({ agent }),
+  setOpencodeModel: (opencodeModel: string) => set({ opencodeModel }),
   setTheme(theme: string) {
     set({ theme });
     applyTheme();
@@ -264,12 +273,12 @@ export const actions = {
     setProject(project.id, (p) => ({ ...p, tabs: [...p.tabs, tab], activeTab: tab.id }));
   },
   /** Opens a past conversation, or goes to it if it is already open. */
-  resume(session: string, title: string) {
+  resume(session: string, title: string, agent?: Pane["agent"]) {
     for (const tab of currentProject()?.tabs ?? [])
       for (const pane of leaves(tab.root)) if (pane.session === session) return actions.reveal(pane.id);
-    actions.newTab("claude", { session, title });
+    actions.newTab("claude", { session, title, agent });
   },
-  /** Switches a conversation between Cais and Claude's own interface. The conversation goes along. */
+  /** Switches a conversation between Cais and the agent's own interface. The conversation goes along. */
   toggleView(id = currentTab()?.active, first?: string) {
     const at = id && locate(id);
     if (!at || at.pane.kind !== "claude") return;
@@ -359,12 +368,15 @@ export const actions = {
         });
       }
     };
-    guard(panes, "Atualizar mesmo assim", () => void install(), "O Cais vai fechar e reabrir. As conversas do Claude voltam, mas o que está rodando agora é interrompido.");
+    guard(panes, "Atualizar mesmo assim", () => void install(), "O Cais vai fechar e reabrir. As conversas voltam, mas o que está rodando agora é interrompido.");
   },
-  // Claude puts a status glyph in front of the title
+  // Claude puts a status glyph in front of the title, opencode its initials
   setTitle: (id: string, title: string) => {
-    const clean = title.replace(/^[^\p{L}\p{N}]+/u, "").trim();
-    if (clean && clean !== "Claude Code") patchPane(id, { title: clean });
+    const clean = title.replace(/^[^\p{L}\p{N}]+/u, "").replace(/^OC \| /, "").trim();
+    if (!clean || ["Claude Code", "OpenCode"].includes(clean)) return;
+    // opencode shortens long ones
+    if (clean.endsWith("…") && locate(id)?.pane.title?.startsWith(clean.slice(0, -1))) return;
+    patchPane(id, { title: clean });
   },
   clearTitle: (id: string) => patchPane(id, { title: undefined }),
 };
@@ -404,6 +416,8 @@ export async function start() {
     sidebar: saved?.sidebar ?? true,
     fontSize: saved?.fontSize ?? 13,
     theme: saved?.theme ?? "eclipse",
+    agent: saved?.agent ?? "claude",
+    opencodeModel: saved?.opencodeModel,
   });
   applyTheme();
   systemLight.addEventListener("change", () => {

@@ -84,9 +84,12 @@ pub struct SpawnRequest {
     /// Project folder, used if `cwd` no longer exists.
     root: String,
     project: String,
-    /// Present for Claude panes.
+    /// Runs opencode in place of a shell or Claude.
+    #[serde(default)]
+    opencode: bool,
+    /// Conversation to open. Always present for Claude.
     session: Option<String>,
-    /// Message Claude starts with. Never saved, so it is sent once.
+    /// Message the conversation starts with. Never saved, so it is sent once.
     prompt: Option<String>,
     /// The terminal has a light background.
     light: bool,
@@ -132,7 +135,19 @@ pub fn spawn(
     }
 
     let mut status = None;
-    if let Some(session) = &req.session {
+    if req.opencode {
+        // By environment, so nothing goes through shell parsing
+        let mut run = String::from("opencode");
+        if let Some(session) = &req.session {
+            cmd.env("CAIS_SESSION", session);
+            run += " --session \"$CAIS_SESSION\"";
+        }
+        if let Some(prompt) = req.prompt.as_deref().filter(|p| !p.trim().is_empty()) {
+            cmd.env("CAIS_PROMPT", prompt);
+            run += " --prompt \"$CAIS_PROMPT\"";
+        }
+        cmd.args(["-c", &format!("{run}; exec \"$SHELL\" -i -l")]);
+    } else if let Some(session) = &req.session {
         let path = ptys.status_dir.join(&req.id);
         let resuming = claude::can_resume(cwd, session);
         let flag = if resuming { "--resume" } else { "--session-id" };
@@ -335,6 +350,7 @@ pub fn watch(app: AppHandle) {
             thread::sleep(Duration::from_millis(500));
             let ptys = app.state::<Ptys>();
             let mut projects = HashMap::new();
+            let mut agents = HashMap::new();
             let mut now: HashMap<String, Info> = ptys
                 .panes
                 .lock()
@@ -345,7 +361,8 @@ pub fn watch(app: AppHandle) {
                     (id.clone(), inspect(pane))
                 })
                 .collect();
-            for (id, project, info) in app.state::<Chats>().inspect() {
+            for (id, project, agent, info) in app.state::<Chats>().inspect() {
+                agents.insert(id.clone(), agent);
                 projects.insert(id.clone(), project);
                 now.insert(id, info);
             }
@@ -361,13 +378,14 @@ pub fn watch(app: AppHandle) {
                 let mut told = HashSet::new();
                 for (id, info) in &now {
                     let before = last.get(id).and_then(|i| i.status.as_deref());
+                    let agent = agents.get(id).unwrap_or(&"Claude");
                     let body = match info.status.as_deref() {
                         status if status == before => continue,
-                        Some("waiting") => "Claude precisa de você",
-                        Some("done") if before == Some("working") => "Claude terminou",
+                        Some("waiting") => format!("{agent} precisa de você"),
+                        Some("done") if before == Some("working") => format!("{agent} terminou"),
                         _ => continue,
                     };
-                    if told.insert((&projects[id], body)) {
+                    if told.insert((&projects[id], body.clone())) {
                         let _ = app.notification().builder().title(&projects[id]).body(body).show();
                     }
                 }

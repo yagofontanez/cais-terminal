@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ago, useHistory } from "./Home";
-import { ClaudeIcon, FolderIcon, HistoryIcon, MusicIcon, ShellIcon, SplitIcon, ThemeIcon } from "./icons";
+import { AgentIcon, ClaudeIcon, FolderIcon, HistoryIcon, MusicIcon, ShellIcon, SplitIcon, ThemeIcon } from "./icons";
 import { score } from "./search";
 import { actions, currentProject, getState, type Overlay, type Project, useStore } from "./store";
 import { Moon } from "./Sidebar";
@@ -112,13 +112,13 @@ function Palette() {
     const open = new Set(projects.map((p) => p.path));
     const commands: Item[] = activeProject
       ? [
-          { key: "claude", label: "Nova conversa com o Claude", hint: "⌘N", icon: <ClaudeIcon />, run: () => actions.home() },
+          { key: "claude", label: "Nova conversa", hint: "⌘N", icon: <ClaudeIcon />, run: () => actions.home() },
           { key: "history", label: "Conversas anteriores", hint: "⌘Y", icon: <HistoryIcon />, run: () => actions.overlay({ type: "history" }) },
           { key: "shell", label: "Novo terminal", hint: "⌘T", icon: <ShellIcon />, run: () => actions.newTab("shell") },
           { key: "right", label: "Dividir para a direita", hint: "⌘D", icon: <SplitIcon />, run: () => actions.split("row") },
           { key: "down", label: "Dividir para baixo", hint: "⇧⌘D", icon: <SplitIcon />, run: () => actions.split("col") },
-          { key: "next", label: "Ir para o Claude que precisa de você", hint: "⌘J", icon: <ClaudeIcon />, run: actions.nextAttention },
-          { key: "view", label: "Alternar entre conversa e terminal do Claude", icon: <ClaudeIcon />, run: () => actions.toggleView() },
+          { key: "next", label: "Ir para a conversa que precisa de você", hint: "⌘J", icon: <ClaudeIcon />, run: actions.nextAttention },
+          { key: "view", label: "Alternar entre a conversa e o terminal do Claude ou opencode", icon: <ClaudeIcon />, run: () => actions.toggleView() },
           { key: "play", label: "Spotify: tocar ou pausar", icon: <MusicIcon />, run: () => void sendSpotify("playpause") },
           { key: "skip", label: "Spotify: próxima faixa", icon: <MusicIcon />, run: () => void sendSpotify("next") },
         ].map((c) => ({ ...c, group: "Ações" }))
@@ -146,9 +146,9 @@ function Palette() {
 
 function History() {
   const project = currentProject(useStore());
-  const history = useHistory(project?.path);
+  const history = useHistory(project);
   const items = useMemo<Item[]>(
-    () => (history ?? []).map((c) => ({ key: c.id, group: `Conversas em ${project?.name}`, label: c.title, hint: ago(c.modified), icon: <ClaudeIcon />, run: () => actions.resume(c.id, c.title) })),
+    () => (history ?? []).map((c) => ({ key: c.id, group: `Conversas em ${project?.name}`, label: c.title, hint: ago(c.modified), icon: <AgentIcon of={c.agent} />, run: () => actions.resume(c.id, c.title, c.agent) })),
     [history, project?.name],
   );
   return (

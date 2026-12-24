@@ -2,6 +2,7 @@
 
 mod chat;
 mod claude;
+mod opencode;
 mod projects;
 mod pty;
 mod spotify;
@@ -114,6 +115,7 @@ fn main() {
             claude::claude_trusts,
             claude::claude_history,
             claude::claude_commands,
+            opencode::opencode_history,
             spotify::spotify_state,
             spotify::spotify_send,
             update::update_available,

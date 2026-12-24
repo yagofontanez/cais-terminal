@@ -13,7 +13,7 @@ export function describe({ name, input }: Call, root: string): { verb: string; t
   switch (name) {
     case "Bash": return { verb: str(input.description) || "Rodar", target: str(input.description) ? "" : str(input.command).split("\n")[0] };
     case "Read": return { verb: "Ler", target: path(input.file_path) };
-    case "Edit": return { verb: "Editar", target: path(input.file_path) };
+    case "Edit": return { verb: "Editar", target: path(input.file_path) + (input.files > 1 ? ` e mais ${input.files - 1}` : "") };
     case "Write": return { verb: "Escrever", target: path(input.file_path) };
     case "NotebookEdit": return { verb: "Editar", target: path(input.notebook_path) };
     case "Grep": return { verb: "Buscar", target: str(input.pattern) };
@@ -53,6 +53,7 @@ export const count = (list: Hunk[]) => {
 export function always(suggestions: any[]): string | null {
   const [first] = suggestions;
   if (!first) return null;
+  if (first.kind === "allow_always") return "Sempre permitir";
   if (first.type === "setMode") return first.mode === "acceptEdits" ? "Permitir todas as edições" : null;
   if (first.type === "addDirectories") return `Sempre permitir em ${first.directories?.map(nameOf).join(", ")}`;
   if (first.type !== "addRules" || first.behavior !== "allow") return null;

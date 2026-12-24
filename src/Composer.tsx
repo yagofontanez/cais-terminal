@@ -184,7 +184,7 @@ export function Composer({ id, active, shell = false, placeholder, label, sendLa
         </div>
       </form>
       {menu && (
-        <div className="commands" id={listId} role="listbox" aria-label="Atalhos do Claude" ref={options}>
+        <div className="commands" id={listId} role="listbox" aria-label="Atalhos" ref={options}>
           {shown.map((c) => (
             <div
               key={c.name}
@@ -202,6 +202,7 @@ export function Composer({ id, active, shell = false, placeholder, label, sendLa
           ))}
           {state === "loading" && <p>Buscando suas skills e plugins</p>}
           {state === "failed" && <p>O Claude não enviou a lista completa. Qualquer atalho digitado ainda funciona.</p>}
+          {state === "later" && <p>A lista do opencode aparece com a conversa aberta. Se você já sabe o atalho, pode enviar.</p>}
           {state === "ready" && !shown.length && <p>Nenhum atalho com esse nome</p>}
         </div>
       )}

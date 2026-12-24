@@ -30,3 +30,5 @@ export const ChevronIcon = () => <Icon><path d="m5 6.500 3 3 3-3" /></Icon>;
 export const CopyIcon = () => <Icon><rect x="5.500" y="5.500" width="8" height="8" rx="1.500" /><path d="M10.500 5.500V4A1.500 1.500 0 0 0 9 2.500H4A1.500 1.500 0 0 0 2.500 4v5A1.500 1.500 0 0 0 4 10.500h1.500" /></Icon>;
 export const CheckIcon = () => <Icon><path d="m3.500 8.500 3 3 6-7" /></Icon>;
 export const ChatIcon = () => <Icon><path d="M2.500 6V4.500a1.500 1.500 0 0 1 1.500-1.500h8a1.500 1.500 0 0 1 1.500 1.500V6M2.500 10v1.500A1.500 1.500 0 0 0 4 13h8a1.500 1.500 0 0 0 1.500-1.500V10M5 8h6M9 6l2 2-2 2" /></Icon>;
+export const OpenCodeIcon = () => <Icon><path d="M3.750 2.750h8.500v10.500h-8.500zM6.250 6.250h3.500v4.500h-3.500z" /></Icon>;
+export const AgentIcon = ({ of }: { of?: string }) => (of === "opencode" ? <OpenCodeIcon /> : <ClaudeIcon />);

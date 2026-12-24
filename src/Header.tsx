@@ -1,6 +1,7 @@
+import { AGENTS } from "./chat";
 import { BranchIcon, ChatIcon, ClaudeIcon, HistoryIcon, ShellIcon, SidebarIcon, SplitIcon } from "./icons";
 import { isChat, leaves } from "./layout";
-import { actions, currentProject, currentTab, paneTitle, useStore } from "./store";
+import { actions, agentOf, currentProject, currentTab, paneTitle, useStore } from "./store";
 
 export function Header() {
   const state = useStore();
@@ -8,6 +9,7 @@ export function Header() {
   const tab = currentTab(state);
   const pane = tab && leaves(tab.root).find((p) => p.id === tab.active);
   const branch = project && state.branches[project.path];
+  const toggle = pane && isChat(pane) ? `Abrir no terminal do ${AGENTS[agentOf(pane)]}` : "Voltar para a conversa";
   return (
     <header data-tauri-drag-region>
       {!state.sidebar && <button className="tool" aria-label="Mostrar lateral" title="Mostrar lateral (⌘B)" onClick={actions.toggleSidebar}><SidebarIcon /></button>}
@@ -21,7 +23,7 @@ export function Header() {
           {branch && <span className="branch"><BranchIcon /> {branch}</span>}
           <div className="tools">
             {pane?.kind === "claude" && (
-              <button className="tool" aria-label={isChat(pane) ? "Abrir no terminal do Claude" : "Voltar para a conversa"} title={isChat(pane) ? "Abrir no terminal do Claude" : "Voltar para a conversa"} onClick={() => actions.toggleView()}><ChatIcon /></button>
+              <button className="tool" aria-label={toggle} title={toggle} onClick={() => actions.toggleView()}><ChatIcon /></button>
             )}
             <button className="tool" aria-label="Nova conversa" title="Nova conversa (⌘N)" onClick={() => actions.home()}><ClaudeIcon /></button>
             <button className="tool" aria-label="Novo terminal" title="Novo terminal (⌘T)" onClick={() => actions.newTab("shell")}><ShellIcon /></button>

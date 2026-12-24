@@ -2,7 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { type Draft, fromContent, type Shown, toContent } from "./attachments";
 import { COMMON, type SlashCommand } from "./commands";
 
-export type Hunk = { oldStart: number; newStart: number; lines: string[] };
+export type Hunk = { oldStart: number; newStart: number; lines: string[]; /** Set when one change covers many files. */ file?: string };
 export type Tool = {
   kind: "tool";
   id: string;
@@ -19,12 +19,16 @@ export type Item =
   | { kind: "text" | "thinking"; id: string; text: string; live?: string }
   | Tool
   | { kind: "notice"; id: string; text: string; error?: boolean };
-export type Ask = { id: string; tool: string; input: Record<string, any>; description?: string; suggestions: any[] };
+export type Ask = { id: string; tool: string; input: Record<string, any>; description?: string; suggestions: any[]; patch?: Hunk[]; /** The answers opencode accepts. */ options?: any[] };
+export type ModeOption = [value: string, label: string, about: string];
 export type Model = { value: string; resolvedModel?: string; displayName: string; description: string; supportsAutoMode?: boolean };
 export type Mode = "default" | "acceptEdits" | "plan" | "auto" | string;
 
+export type Agent = "claude" | "opencode";
+export const AGENTS: Record<Agent, string> = { claude: "Claude", opencode: "opencode" };
+
 let serial = 0;
-const next = () => `i${++serial}`;
+export const next = () => `i${++serial}`;
 
 const textOf = (content: unknown): string =>
   typeof content === "string" ? content : Array.isArray(content) ? content.filter((p) => p.type === "text").map((p) => p.text).join("\n") : "";
@@ -130,11 +134,12 @@ export const settle = (items: Item[]): Item[] =>
     .filter((i) => !("live" in i && i.live && !i.text))
     .map((i) => (i.kind === "tool" && !i.result && !i.stopped ? { ...i, stopped: true } : "live" in i && i.live ? { ...i, live: undefined } : i));
 
-export type ChatContext = { root: string; project: string; session: string; titled: boolean; trusted: boolean; first?: Draft };
-type Events = { title: (title: string | null) => void; terminal: (command: string) => void; history: () => void };
+export type ChatContext = { root: string; project: string; session?: string; titled: boolean; trusted: boolean; first?: Draft; /** Model to start new conversations with. */ model?: string };
+export type Events = { title: (title: string | null) => void; terminal: (command: string) => void; history: () => void; model: (model: string) => void };
 
 /** A conversation outlives its place on screen, like a terminal does. */
-export class Chat {
+export abstract class Chat {
+  abstract readonly agent: Agent;
   items: Item[] = [];
   asks: Ask[] = [];
   models: Model[] = [];
@@ -144,24 +149,28 @@ export class Chat {
   /** When the current answer started. */
   since: number | null = null;
   loading = true;
-  /** The user has not said yet whether Claude may run in this folder. */
+  /** The user has not said yet whether an agent may run in this folder. */
   untrusted = false;
-  /** Why Claude is not running, if it is not. */
+  /** Why the agent is not running, if it is not. */
   ended: string | null = null;
   version = 0;
 
+  protected ready = false;
+  protected waiting: Draft[] = [];
+  protected disposed = false;
+  protected titled: boolean;
+  protected session?: string;
   private listeners = new Set<() => void>();
   private frame = 0;
-  private ready = false;
-  private waiting: Draft[] = [];
-  private disposed = false;
-  private titled: boolean;
-  private session: string;
 
-  constructor(readonly id: string, private context: ChatContext, private events: Events) {
+  constructor(readonly id: string, protected context: ChatContext, protected events: Events) {
     this.titled = context.titled;
     this.session = context.session;
-    if (context.first) this.send(context.first);
+  }
+
+  /** Apart from the constructor, which runs before the fields of a subclass exist. */
+  begin() {
+    if (this.context.first) this.send(this.context.first);
     void this.start(true);
   }
 
@@ -172,7 +181,7 @@ export class Chat {
   snapshot = () => this.version;
 
   /** Text arrives faster than the screen refreshes. */
-  private changed() {
+  protected changed() {
     this.frame ||= requestAnimationFrame(() => {
       this.frame = 0;
       this.version++;
@@ -180,48 +189,129 @@ export class Chat {
     });
   }
 
-  private async start(history: boolean) {
+  abstract get modes(): ModeOption[];
+  /** What was said before, when it can be read without starting the agent. */
+  protected async recall() {}
+  /** The process is up: say hello and get ready for messages. */
+  protected abstract hello(history: boolean): void;
+  protected abstract receive(m: any): void;
+  protected abstract deliver(draft: Draft): void;
+  abstract interrupt(): void;
+  abstract setModel(model: string): void;
+  abstract setMode(mode: Mode): void;
+  abstract allow(ask: Ask, input?: Ask["input"], updatedPermissions?: any[]): void;
+  abstract deny(ask: Ask, message?: string): void;
+
+  protected async start(history: boolean) {
     this.ended = null;
     this.ready = false;
     const cwd = this.context.root;
     const output = new Channel<string>();
     output.onmessage = (line) => {
-      if (!this.disposed) this.receive(JSON.parse(line));
+      if (this.disposed) return;
+      const m = JSON.parse(line);
+      if (m.type === "exit") this.stop(m.error || `O ${AGENTS[this.agent]} foi encerrado.`);
+      else this.receive(m);
     };
     try {
-      if (history) {
-        const past = await invoke<any[]>("chat_transcript", { cwd, session: this.session });
-        this.items = [...settle(past.reduce(read, [] as Item[])), ...this.items];
-        this.loading = false;
-        this.changed();
-      }
+      if (history) await this.recall();
+      if (this.disposed) return;
       this.untrusted = !this.context.trusted && !(await invoke<boolean>("claude_trusts", { cwd }));
+      if (this.untrusted) this.loading = false;
       if (this.disposed || this.untrusted) return this.changed();
-      await invoke("chat_open", { req: { id: this.id, cwd, project: this.context.project, session: this.session }, output });
+      const { project } = this.context;
+      await invoke("chat_open", { req: { id: this.id, cwd, project, opencode: this.agent === "opencode", session: this.session ?? null }, output });
       if (this.disposed) return void invoke("chat_kill", { id: this.id });
-      this.control("initialize");
+      this.hello(history || !this.started);
+      this.started = true;
     } catch (error) {
-      this.loading = false;
       this.stop(String(error));
     }
   }
+  /** False until the agent ran once; before that, its history was not read either. */
+  private started = false;
 
-  private write(message: object) {
+  protected write(message: object) {
     invoke("chat_send", { id: this.id, line: JSON.stringify(message) }).catch((e) => this.stop(String(e)));
   }
-  private control(subtype: string, extra: object = {}) {
-    this.write({ type: "control_request", request_id: `${subtype}:${next()}`, request: { subtype, ...extra } });
-  }
 
-  private stop(error: string) {
-    this.ended = error;
+  protected stop(error: string) {
+    this.loading = false;
+    this.ready = false;
+    this.ended = /command not found: opencode|opencode: (command )?not found/.test(error)
+      ? "O opencode não está instalado. Instale com: npm install -g opencode-ai"
+      : error;
     this.since = null;
     this.asks = [];
     this.items = settle(this.items);
     this.changed();
   }
 
-  private receive(m: any) {
+  protected note(text: string, error = false) {
+    this.items = [...this.items, { kind: "notice", id: next(), text, error }];
+    this.changed();
+  }
+
+  send(draft: Draft) {
+    const text = draft.text.trim();
+    if (/^\/resume\b/.test(text)) return this.events.history();
+    this.items = [...this.items, { kind: "user", id: next(), ...fromContent(toContent({ ...draft, text })) }];
+    this.since ??= Date.now();
+    if (this.ready) this.deliver({ ...draft, text });
+    else {
+      this.waiting.push({ ...draft, text });
+      if (this.ended !== null) void this.start(false);
+    }
+    this.changed();
+  }
+
+  trust() {
+    this.context.trusted = true;
+    this.restart();
+  }
+  restart() {
+    void this.start(false);
+    this.changed();
+  }
+
+  dispose() {
+    this.disposed = true;
+    cancelAnimationFrame(this.frame);
+    return invoke("chat_kill", { id: this.id });
+  }
+}
+
+const CLAUDE_MODES: ModeOption[] = [
+  ["default", "Perguntar antes", "Pede permissão para editar e rodar comandos"],
+  ["acceptEdits", "Aceitar edições", "Edita arquivos sem perguntar"],
+  ["plan", "Planejar", "Só lê e propõe um plano"],
+  ["auto", "Automático", "O Claude decide quando precisa perguntar"],
+];
+
+export class ClaudeChat extends Chat {
+  readonly agent = "claude";
+
+  get modes() {
+    const current = this.models.find((m) => m.resolvedModel === this.model && m.value !== "default") ?? this.models.find((m) => m.value === this.model);
+    return CLAUDE_MODES.filter(([value]) => value !== "auto" || current?.supportsAutoMode || this.mode === "auto");
+  }
+
+  protected async recall() {
+    const past = await invoke<any[]>("chat_transcript", { cwd: this.context.root, session: this.session });
+    this.items = [...settle(past.reduce(read, [] as Item[])), ...this.items];
+    this.loading = false;
+    this.changed();
+  }
+
+  protected hello() {
+    this.control("initialize");
+  }
+
+  private control(subtype: string, extra: object = {}) {
+    this.write({ type: "control_request", request_id: `${subtype}:${next()}`, request: { subtype, ...extra } });
+  }
+
+  protected receive(m: any) {
     if (m.type === "control_response") {
       const { request_id: id, subtype, response, error } = m.response;
       if (subtype === "error") {
@@ -264,29 +354,13 @@ export class Chat {
       const why = typeof m.result === "string" ? m.result : (m.errors ?? []).join("\n");
       const last = this.items.at(-1);
       if (failed && why && !(last && "text" in last && last.text === why) && !(last?.kind === "notice")) this.items = [...this.items, { kind: "notice", id: next(), text: why, error: true }];
-    } else if (m.type === "exit") {
-      return this.stop(m.error || "O Claude foi encerrado.");
     } else if (m.isReplay && m.local_command_run?.command === "model") {
       return; // the model button already shows it
     } else this.items = read(this.items, m);
     this.changed();
   }
 
-  send(draft: Draft) {
-    const text = draft.text.trim();
-    const name = /^\/(\S+)/.exec(text)?.[1];
-    if (name === "resume") return this.events.history();
-    this.items = [...this.items, { kind: "user", id: next(), ...fromContent(toContent({ ...draft, text })) }];
-    this.since ??= Date.now();
-    if (this.ready) this.deliver({ ...draft, text });
-    else {
-      this.waiting.push({ ...draft, text });
-      if (this.ended !== null) void this.start(false);
-    }
-    this.changed();
-  }
-
-  private deliver(draft: Draft) {
+  protected deliver(draft: Draft) {
     const name = /^\/(\S+)/.exec(draft.text)?.[1];
     // Screens that only exist in Claude's own interface
     if (name && !this.commands?.some((c) => c.name === name) && COMMON.some((c) => c.name === name)) {
@@ -310,15 +384,6 @@ export class Chat {
   setMode(mode: Mode) {
     this.control("set_permission_mode", { mode });
   }
-  trust() {
-    this.context.trusted = true;
-    this.restart();
-  }
-  restart() {
-    void this.start(false);
-    this.changed();
-  }
-
   allow(ask: Ask, input = ask.input, updatedPermissions?: any[]) {
     this.answer(ask, { behavior: "allow", updatedInput: input, ...(updatedPermissions ? { updatedPermissions } : {}) });
   }
@@ -330,26 +395,4 @@ export class Chat {
     this.write({ type: "control_response", response: { subtype: "success", request_id: ask.id, response } });
     this.changed();
   }
-
-  dispose() {
-    this.disposed = true;
-    cancelAnimationFrame(this.frame);
-    return invoke("chat_kill", { id: this.id });
-  }
 }
-
-const open = new Map<string, Chat>();
-
-export const chats = {
-  get: (id: string) => open.get(id),
-  open(id: string, context: () => ChatContext, events: Events) {
-    let chat = open.get(id);
-    if (!chat) open.set(id, (chat = new Chat(id, context(), events)));
-    return chat;
-  },
-  async close(id: string) {
-    const chat = open.get(id);
-    open.delete(id);
-    await chat?.dispose();
-  },
-};

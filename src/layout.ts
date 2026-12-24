@@ -2,11 +2,13 @@ export type Pane = {
   type: "pane";
   id: string;
   kind: "shell" | "claude";
-  /** Claude conversation id, so the pane can be resumed after a restart. */
+  /** Conversations are with Claude unless this says otherwise. */
+  agent?: "opencode";
+  /** Conversation id, so the pane can be resumed after a restart. */
   session?: string;
   title?: string;
   cwd?: string;
-  /** Claude panes are drawn by Cais, unless Claude's own interface was asked for. */
+  /** Conversations are drawn by Cais, unless the agent's own interface was asked for. */
   view?: "terminal";
 };
 export const isChat = (pane: Pane) => pane.kind === "claude" && pane.view !== "terminal";

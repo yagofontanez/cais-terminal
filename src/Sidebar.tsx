@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { ClaudeIcon, CloseIcon, PlusIcon, SearchIcon, ShellIcon, SidebarIcon, ThemeIcon } from "./icons";
+import { AgentIcon, CloseIcon, PlusIcon, SearchIcon, ShellIcon, SidebarIcon, ThemeIcon } from "./icons";
 import { leaves } from "./layout";
 import { Player } from "./Player";
 import { actions, activity, type Activity, type Project, currentTheme, paneTitle, useStore } from "./store";
@@ -44,7 +44,7 @@ function Group({ project, index }: { project: Project; index: number }) {
         return (
           <div className="row tab" key={tab.id} data-is={doing || undefined} onAuxClick={(e) => e.button === 1 && actions.closeTab(tab.id)}>
             <button className="row-main" title={title} aria-current={(current && tab.id === project.activeTab) || undefined} onClick={() => actions.selectTab(tab.id)}>
-              {pane.kind === "claude" ? <ClaudeIcon /> : <ShellIcon />}
+              {pane.kind === "claude" ? <AgentIcon of={pane.agent} /> : <ShellIcon />}
               <span className="label">{title}</span>
               {panes.length > 1 && <small>{panes.length}</small>}
               <Signal of={doing} />

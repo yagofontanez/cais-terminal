@@ -60,14 +60,19 @@ export function matching(all: SlashCommand[], query: string): SlashCommand[] {
     .map((x) => x.c);
 }
 
+/** opencode only tells its commands to an open conversation. */
+const reported = new Map<string, SlashCommand[]>();
+export const remember = (path: string, list: SlashCommand[]) => void reported.set(path, list);
+export const NEW: SlashCommand = known("new", "Começar outra conversa");
+
 const cache = new Map<string, SlashCommand[]>();
 
 /** Asks Claude only when the menu opens, again on each opening so new skills show up. */
-export function useCommands(path: string, open: boolean) {
+export function useCommands(path: string, open: boolean, opencode = false) {
   const [, refresh] = useState(0);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   useEffect(() => {
-    if (!open) return;
+    if (!open || opencode) return;
     let current = true;
     setState("loading");
     invoke<SlashCommand[]>("claude_commands", { path })
@@ -78,6 +83,7 @@ export function useCommands(path: string, open: boolean) {
       .catch(() => current && setState("failed"))
       .finally(() => current && refresh((n) => n + 1));
     return () => void (current = false);
-  }, [path, open]);
+  }, [path, open, opencode]);
+  if (opencode) return { list: reported.get(path) ?? [], state: reported.has(path) ? "ready" : "later" };
   return { list: cache.get(path) ?? COMMON, state: cache.has(path) ? "ready" : state };
 }
