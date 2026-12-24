@@ -7,13 +7,17 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import type { Pane } from "./layout";
-import { corona, terminalTheme } from "./theme";
+import { corona, terminalTheme, type Theme } from "./theme";
 
 const FONT =
   '"Geist Mono Variable", "Symbols Nerd Font Mono", "MesloLGS NF", "JetBrainsMono Nerd Font", "Hack Nerd Font", Menlo, monospace';
 const ACK_EVERY = 128 * 1024;
 
-export type Context = { root: string; project: string; corona: number; fontSize: number; first?: string };
+type Style = { corona: number; fontSize: number; theme: Theme };
+export type Context = Style & { root: string; project: string; first?: string };
+
+// Keeps text readable when a program picked its colors for another background
+const minimumContrast = (theme: Theme) => (theme.light ? 4.5 : 2.5);
 
 const encoder = (key: string, e: KeyboardEvent, claude: boolean): string | null => {
   if (key === "Enter" && e.shiftKey && claude) return "\x1b\r"; // new line in the prompt
@@ -55,7 +59,8 @@ class Session {
       fontSize: context.fontSize,
       lineHeight: 1.3,
       scrollback: 10_000,
-      theme: terminalTheme(corona(context.corona)),
+      theme: terminalTheme(corona(context.corona), context.theme),
+      minimumContrastRatio: minimumContrast(context.theme),
       linkHandler: { activate: (e, url) => void (e.metaKey && openUrl(url)) },
     });
     this.term.loadAddon(this.fitter);
@@ -140,7 +145,7 @@ class Session {
     const { cols, rows } = this.term;
     try {
       await invoke("spawn", {
-        req: { id, cwd: cwd ?? root, root, project, session: kind === "claude" ? session : null, prompt: kind === "claude" ? first : null, cols, rows },
+        req: { id, cwd: cwd ?? root, root, project, session: kind === "claude" ? session : null, prompt: kind === "claude" ? first : null, light: !!this.context.theme.light, cols, rows },
         output,
       });
       if (this.disposed) return void invoke("kill", { id });
@@ -152,10 +157,14 @@ class Session {
     }
   }
 
-  restyle(color: number, fontSize: number) {
-    if (this.context.corona !== color) this.term.options.theme = terminalTheme(corona(color));
-    if (this.context.fontSize !== fontSize) this.term.options.fontSize = fontSize;
-    this.context = { ...this.context, corona: color, fontSize };
+  restyle(style: Style) {
+    const { corona: color, fontSize, theme } = this.context;
+    if (color !== style.corona || theme !== style.theme) {
+      this.term.options.minimumContrastRatio = minimumContrast(style.theme);
+      this.term.options.theme = terminalTheme(corona(style.corona), style.theme);
+    }
+    if (fontSize !== style.fontSize) this.term.options.fontSize = style.fontSize;
+    this.context = { ...this.context, ...style };
     if (this.element.isConnected) this.fit();
   }
 

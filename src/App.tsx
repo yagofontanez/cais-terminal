@@ -8,9 +8,9 @@ import { leaves } from "./layout";
 import { Overlays } from "./Overlays";
 import { Panes } from "./Panes";
 import { Sidebar } from "./Sidebar";
-import { activity, currentProject, currentTab, useStore } from "./store";
+import { activity, currentProject, currentTab, currentTheme, useStore } from "./store";
 import { terminals } from "./term";
-import { corona } from "./theme";
+import { accentOf, corona } from "./theme";
 
 const quote = (path: string) => path.replace(/[^\p{L}\p{N}@%+=:,./_-]/gu, "\\$&");
 
@@ -71,6 +71,7 @@ function Eclipse() {
   const { w, h } = useWindowSize();
   const project = currentProject(state);
   const home = !currentTab(state);
+  const theme = currentTheme(state);
   const doing = activity(state.projects.flatMap((p) => p.tabs.flatMap((t) => leaves(t.root))), state);
   const left = state.sidebar ? SIDEBAR : 0;
 
@@ -82,11 +83,12 @@ function Eclipse() {
         ? { x: left + stage.w / 2, y: HEADER + stage.h * 0.44, radius: Math.min(stage.h * 0.37, stage.w * 0.36), light: 1 }
         : { x: left + stage.w * 0.86, y: HEADER + stage.h * 0.1, radius: stage.h * 0.34, light: 0.24 }),
       corona: corona(project?.corona ?? 0),
+      theme,
       flare: doing === "waiting" ? 1 : 0,
       energy: doing === "working" ? 1 : 0,
       alive: home || doing === "working" || doing === "waiting",
     });
-  }, [w, h, left, home, project?.corona, doing]);
+  }, [w, h, left, home, project?.corona, doing, theme]);
   return <canvas className="eclipse" ref={canvas} aria-hidden />;
 }
 
@@ -94,7 +96,7 @@ export function App() {
   const state = useStore();
   const project = currentProject(state);
   const tab = currentTab(state);
-  const { accent } = corona(project?.corona ?? 0);
+  const accent = accentOf(corona(project?.corona ?? 0), currentTheme(state));
   const fullscreen = useFullscreen();
   useFileDrop();
   useLayoutEffect(() => document.documentElement.style.setProperty("--accent", accent), [accent]);

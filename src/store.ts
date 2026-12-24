@@ -4,7 +4,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useSyncExternalStore } from "react";
 import { leaves, neighbor, type Node, type Pane, removePane, setRatio, type Side, splitPane, updatePane } from "./layout";
 import { terminals } from "./term";
-import { CORONAS } from "./theme";
+import { CORONAS, resolveTheme, themeVariables } from "./theme";
 
 export type Tab = { id: string; root: Node; active: string };
 export type Project = { id: string; path: string; name: string; corona: number; tabs: Tab[]; activeTab: string | null };
@@ -13,6 +13,7 @@ export type Activity = "waiting" | "working" | "done" | null;
 export type Overlay =
   | { type: "palette" }
   | { type: "history" }
+  | { type: "appearance" }
   | { type: "menu"; project: string; x: number; y: number }
   | { type: "confirm"; title: string; body: string; action: string; run: () => void }
   | null;
@@ -23,6 +24,8 @@ export type State = {
   activeProject: string | null;
   sidebar: boolean;
   fontSize: number;
+  /** A theme id or "auto". */
+  theme: string;
   // below: not saved
   info: Record<string, Info>;
   unseen: Record<string, true>;
@@ -33,7 +36,7 @@ export type State = {
 };
 
 let state: State = {
-  ready: false, projects: [], activeProject: null, sidebar: true, fontSize: 13,
+  ready: false, projects: [], activeProject: null, sidebar: true, fontSize: 13, theme: "eclipse",
   info: {}, unseen: {}, branches: {}, overlay: null, finding: false, update: "none",
 };
 /** Waiting for its pane to start; see newTab. */
@@ -44,13 +47,13 @@ let saveTimer = 0;
 function save(): Promise<unknown> {
   clearTimeout(saveTimer);
   saveTimer = 0;
-  const { projects, activeProject, sidebar, fontSize } = state;
-  return invoke("save_state", { state: { version: 1, projects, activeProject, sidebar, fontSize } });
+  const { projects, activeProject, sidebar, fontSize, theme } = state;
+  return invoke("save_state", { state: { version: 1, projects, activeProject, sidebar, fontSize, theme } });
 }
 
 function set(patch: Partial<State>) {
   const persist =
-    state.ready && (["projects", "activeProject", "sidebar", "fontSize"] as const).some((k) => k in patch && patch[k] !== state[k]);
+    state.ready && (["projects", "activeProject", "sidebar", "fontSize", "theme"] as const).some((k) => k in patch && patch[k] !== state[k]);
   state = { ...state, ...patch };
   listeners.forEach((l) => l());
   if (persist && !saveTimer) saveTimer = window.setTimeout(() => void save(), 300);
@@ -59,6 +62,17 @@ function set(patch: Partial<State>) {
 export const getState = () => state;
 export const useStore = () =>
   useSyncExternalStore((l) => (listeners.add(l), () => listeners.delete(l)), getState);
+
+const systemLight = window.matchMedia("(prefers-color-scheme: light)");
+export const currentTheme = (s = state) => resolveTheme(s.theme, systemLight.matches);
+
+function applyTheme() {
+  const theme = currentTheme();
+  const root = document.documentElement;
+  root.dataset.mode = theme.light ? "light" : "dark";
+  for (const [name, value] of Object.entries(themeVariables(theme))) root.style.setProperty(name, value);
+  actions.restyle();
+}
 
 const uid = () => crypto.randomUUID();
 const basename = (path: string) => path.replace(/\/+$/, "").split("/").pop() || path;
@@ -179,10 +193,14 @@ export const actions = {
     set({ fontSize });
     actions.restyle();
   },
+  setTheme(theme: string) {
+    set({ theme });
+    applyTheme();
+  },
   restyle() {
     for (const project of state.projects)
       for (const tab of project.tabs)
-        for (const pane of leaves(tab.root)) terminals.get(pane.id)?.restyle(project.corona, state.fontSize);
+        for (const pane of leaves(tab.root)) terminals.get(pane.id)?.restyle({ corona: project.corona, fontSize: state.fontSize, theme: currentTheme() });
   },
 
   addProject(path: string) {
@@ -370,6 +388,13 @@ export async function start() {
     activeProject: saved?.activeProject ?? null,
     sidebar: saved?.sidebar ?? true,
     fontSize: saved?.fontSize ?? 13,
+    theme: saved?.theme ?? "eclipse",
+  });
+  applyTheme();
+  systemLight.addEventListener("change", () => {
+    if (state.theme !== "auto") return;
+    set({}); // the theme follows the system, not the state
+    applyTheme();
   });
   set({ ready: true });
 

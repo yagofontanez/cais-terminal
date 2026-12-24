@@ -1,7 +1,7 @@
 import { type CSSProperties, type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CloseIcon } from "./icons";
 import { type Pane, place, type Rect, type Split } from "./layout";
-import { actions, firstInput, getState, type Project, type Tab, useStore } from "./store";
+import { actions, currentTheme, firstInput, getState, type Project, type Tab, useStore } from "./store";
 import { terminals } from "./term";
 
 const box = (r: Rect): CSSProperties => ({
@@ -13,7 +13,7 @@ function TerminalView({ pane, project }: { pane: Pane; project: Project }) {
   useLayoutEffect(() => {
     const session = terminals.open(
       pane,
-      { root: project.path, project: project.name, corona: project.corona, fontSize: getState().fontSize, first: firstInput.get(pane.id) },
+      { root: project.path, project: project.name, corona: project.corona, fontSize: getState().fontSize, theme: currentTheme(), first: firstInput.get(pane.id) },
       (title) => actions.setTitle(pane.id, title),
     );
     firstInput.delete(pane.id);
