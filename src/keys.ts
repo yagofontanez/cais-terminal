@@ -28,6 +28,7 @@ function handle(e: KeyboardEvent): boolean {
     o: () => void actions.pickFolder(),
     n: () => actions.home(),
     t: () => actions.newTab("shell"),
+    ",": () => actions.overlay({ type: "appearance" }),
     w: () => actions.closePane(),
     d: () => actions.split("row"),
     j: () => actions.nextAttention(),

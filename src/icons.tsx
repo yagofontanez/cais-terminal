@@ -22,3 +22,4 @@ export const PlayIcon = () => <Icon><path fill="currentColor" d="M5.500 3.500v9l
 export const PauseIcon = () => <Icon><path strokeWidth="2.250" d="M5.750 4v8M10.250 4v8" /></Icon>;
 export const NextIcon = () => <Icon><path fill="currentColor" d="M4 4v8l6-4z" /><path d="M12 4v8" /></Icon>;
 export const PreviousIcon = () => <Icon><path fill="currentColor" d="M12 4v8L6 8z" /><path d="M4 4v8" /></Icon>;
+export const ThemeIcon = () => <Icon><circle cx="8" cy="8" r="5.500" /><path fill="currentColor" d="M8 2.500a5.500 5.500 0 0 1 0 11z" /></Icon>;

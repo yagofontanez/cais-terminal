@@ -2,11 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ago, useHistory } from "./Home";
-import { ClaudeIcon, FolderIcon, HistoryIcon, MusicIcon, ShellIcon, SplitIcon } from "./icons";
+import { ClaudeIcon, FolderIcon, HistoryIcon, MusicIcon, ShellIcon, SplitIcon, ThemeIcon } from "./icons";
 import { score } from "./search";
-import { actions, currentProject, getState, type Overlay, useStore } from "./store";
+import { actions, currentProject, getState, type Overlay, type Project, useStore } from "./store";
 import { Moon } from "./Sidebar";
-import { CORONAS } from "./theme";
+import { accentOf, corona, CORONAS, resolveTheme, type Theme, THEMES } from "./theme";
 import { sendSpotify } from "./useSpotify";
 
 const close = () => actions.overlay(null);
@@ -122,6 +122,7 @@ function Palette() {
           { key: "skip", label: "Spotify: próxima faixa", icon: <MusicIcon />, run: () => void sendSpotify("next") },
         ].map((c) => ({ ...c, group: "Ações" }))
       : [];
+    commands.push({ key: "appearance", group: "Ações", label: "Aparência: tema e cor do projeto", hint: "⌘,", icon: <ThemeIcon />, run: () => actions.overlay({ type: "appearance" }) });
     return [
       ...projects
         .filter((p) => p.id !== activeProject)
@@ -159,6 +160,42 @@ function History() {
   );
 }
 
+const Colors = ({ project }: { project: Project }) => (
+  <div className="hues" role="radiogroup" aria-label="Cor do projeto">
+    {CORONAS.map((c, i) => (
+      <button key={c.name} role="radio" aria-checked={i === project.corona} aria-label={c.name} title={c.name} onClick={() => actions.updateProject(project.id, { corona: i })}><Moon of={i} /></button>
+    ))}
+  </div>
+);
+
+function Appearance() {
+  const state = useStore();
+  const project = currentProject(state);
+  const color = corona(project?.corona ?? 0);
+  const preview = (t: Theme) => ({ "--sky": t.sky[1], "--disc": t.canvas, "--fire": color.fire, "--rim": t.light ? accentOf(color, t) : color.rim }) as CSSProperties;
+  const option = (id: string, name: string, themes: Theme[]) => (
+    <button key={id} role="radio" aria-checked={state.theme === id} onClick={() => actions.setTheme(id)}>
+      <span className="skies">{themes.map((t) => <span key={t.id} className="sky" data-light={t.light} style={preview(t)} />)}</span>
+      {name}
+    </button>
+  );
+  return (
+    <Modal className="appearance" label="Aparência">
+      <h1>Aparência</h1>
+      <div className="themes" role="radiogroup" aria-label="Tema">
+        {option("auto", "Automático", [resolveTheme("auto", false), resolveTheme("auto", true)])}
+        {THEMES.map((t) => option(t.id, t.name, [t]))}
+      </div>
+      {project && (
+        <>
+          <h2>Cor de {project.name}</h2>
+          <Colors project={project} />
+        </>
+      )}
+    </Modal>
+  );
+}
+
 function ProjectMenu({ id, x, y }: { id: string; x: number; y: number }) {
   const project = useStore().projects.find((p) => p.id === id);
   const [name, setName] = useState(project?.name ?? "");
@@ -172,11 +209,7 @@ function ProjectMenu({ id, x, y }: { id: string; x: number; y: number }) {
   return (
     <Modal className="menu" label={`Opções de ${project.name}`} style={{ left: x, top: Math.min(y, window.innerHeight - 290) }}>
       <input aria-label="Nome do projeto" value={name} spellCheck={false} onChange={(e) => setName(e.target.value)} onBlur={rename} onKeyDown={(e) => e.key === "Enter" && then(() => {})()} />
-      <div className="hues" role="radiogroup" aria-label="Cor do projeto">
-        {CORONAS.map((c, i) => (
-          <button key={c.name} role="radio" aria-checked={i === project.corona} aria-label={c.name} title={c.name} onClick={() => actions.updateProject(id, { corona: i })}><Moon of={i} /></button>
-        ))}
-      </div>
+      <Colors project={project} />
       <button onClick={() => actions.moveProject(id, -1)}>Mover para cima</button>
       <button onClick={() => actions.moveProject(id, 1)}>Mover para baixo</button>
       <button onClick={then(() => void revealItemInDir(project.path))}>Mostrar no Finder</button>
@@ -212,6 +245,7 @@ export function Overlays() {
   switch (overlay?.type) {
     case "palette": return <Palette />;
     case "history": return <History />;
+    case "appearance": return <Appearance />;
     case "menu": return <ProjectMenu id={overlay.project} x={overlay.x} y={overlay.y} />;
     case "confirm": return <Confirm overlay={overlay} />;
     default: return null;

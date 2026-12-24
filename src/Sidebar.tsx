@@ -1,9 +1,9 @@
 import type { CSSProperties } from "react";
-import { ClaudeIcon, CloseIcon, PlusIcon, SearchIcon, ShellIcon, SidebarIcon } from "./icons";
+import { ClaudeIcon, CloseIcon, PlusIcon, SearchIcon, ShellIcon, SidebarIcon, ThemeIcon } from "./icons";
 import { leaves } from "./layout";
 import { Player } from "./Player";
-import { actions, activity, type Activity, type Project, paneTitle, useStore } from "./store";
-import { corona } from "./theme";
+import { actions, activity, type Activity, type Project, currentTheme, paneTitle, useStore } from "./store";
+import { accentOf, corona } from "./theme";
 
 const LABEL = { waiting: "Precisa de você", working: "Trabalhando", done: "Terminou" };
 
@@ -12,7 +12,7 @@ const Signal = ({ of }: { of: Activity }) =>
 
 /** A tiny eclipse in the project's color. */
 export const Moon = ({ of }: { of: number }) => (
-  <span className="moon" style={{ "--c": corona(of).accent } as CSSProperties} />
+  <span className="moon" style={{ "--c": accentOf(corona(of), currentTheme(useStore())) } as CSSProperties} />
 );
 
 function Group({ project, index }: { project: Project; index: number }) {
@@ -22,7 +22,7 @@ function Group({ project, index }: { project: Project; index: number }) {
     <section
       className="group"
       data-current={current || undefined}
-      style={{ "--c": corona(project.corona).accent } as CSSProperties}
+      style={{ "--c": accentOf(corona(project.corona), currentTheme(state)) } as CSSProperties}
       onContextMenu={(e) => {
         e.preventDefault();
         actions.overlay({ type: "menu", project: project.id, x: e.clientX, y: e.clientY });
@@ -63,6 +63,7 @@ export function Sidebar() {
     <aside>
       <div className="top" data-tauri-drag-region>
         <button className="tool" aria-label="Esconder lateral" title="Esconder lateral (⌘B)" onClick={actions.toggleSidebar}><SidebarIcon /></button>
+        <button className="tool" aria-label="Aparência" title="Aparência (⌘,)" onClick={() => actions.overlay({ type: "appearance" })}><ThemeIcon /></button>
       </div>
       <button className="search" onClick={() => actions.overlay({ type: "palette" })}><SearchIcon /> Buscar projeto ou ação <kbd>⌘P</kbd></button>
       <nav aria-label="Projetos">
