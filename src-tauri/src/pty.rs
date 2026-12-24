@@ -71,8 +71,7 @@ impl Ptys {
         let status_dir = data.join("status");
         let _ = fs::remove_dir_all(&status_dir);
         fs::create_dir_all(&status_dir)?;
-        let settings = data.join("claude-hooks.json");
-        fs::write(&settings, claude::hook_settings().to_string())?;
+        let settings = data.to_path_buf();
         Ok(Self { panes: Mutex::default(), status_dir, settings })
     }
 }
@@ -89,6 +88,8 @@ pub struct SpawnRequest {
     session: Option<String>,
     /// First message for a new Claude conversation.
     prompt: Option<String>,
+    /// The terminal has a light background.
+    light: bool,
     cols: u16,
     rows: u16,
 }
@@ -122,6 +123,8 @@ pub fn spawn(
     }
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
+    // Read by vim, less and others to choose readable colors
+    cmd.env("COLORFGBG", if req.light { "0;15" } else { "15;0" });
     cmd.env("TERM_PROGRAM", "Cais");
     cmd.env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"));
     if std::env::var_os("LANG").is_none() && std::env::var_os("LC_ALL").is_none() {
@@ -143,7 +146,10 @@ pub fn spawn(
         };
         cmd.env("CAIS_STATUS", &path);
         cmd.env("CAIS_SESSION", session);
-        cmd.env("CAIS_SETTINGS", &ptys.settings);
+        // One file per background: Claude rereads it while running
+        let settings = ptys.settings.join(if req.light { "claude-light.json" } else { "claude-dark.json" });
+        fs::write(&settings, claude::settings(req.light).to_string()).map_err(|e| e.to_string())?;
+        cmd.env("CAIS_SETTINGS", &settings);
         // Leaving Claude drops into a normal shell instead of closing the pane.
         cmd.args([
             "-c",

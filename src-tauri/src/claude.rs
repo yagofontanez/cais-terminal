@@ -11,13 +11,14 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 
+fn config_dir() -> PathBuf {
+    std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| {
+        PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".claude")
+    })
+}
+
 fn projects_dir() -> PathBuf {
-    std::env::var_os("CLAUDE_CONFIG_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".claude")
-        })
-        .join("projects")
+    config_dir().join("projects")
 }
 
 /// Claude Code names each transcript folder after the working directory.
@@ -124,7 +125,7 @@ pub fn claude_commands(path: String) -> Result<Vec<SlashCommand>, String> {
 
 /// Hooks that report what Claude is doing. They only write to the file named by
 /// CAIS_STATUS, and `--settings` adds them on top of the user's own settings.
-pub fn hook_settings() -> Value {
+fn hook_settings() -> Value {
     let set = |status: &str| {
         json!([{ "hooks": [{ "type": "command", "command": format!("printf {status} > \"$CAIS_STATUS\"") }] }])
     };
@@ -143,6 +144,31 @@ pub fn hook_settings() -> Value {
         "Stop": set("done"),
         "SessionEnd": set("idle"),
     }})
+}
+
+/// Claude cannot tell what is behind it, so a theme for the wrong background is swapped for
+/// its counterpart. The user's own settings file is only read.
+pub fn settings(light: bool) -> Value {
+    let mut settings = hook_settings();
+    let chosen = fs::read_to_string(config_dir().join("settings.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .and_then(|v| v["theme"].as_str().map(str::to_string));
+    if let Some(theme) = matching_theme(chosen.as_deref(), light) {
+        settings["theme"] = theme.into();
+    }
+    settings
+}
+
+/// None keeps whatever the user has.
+fn matching_theme(chosen: Option<&str>, light: bool) -> Option<String> {
+    let (wanted, other) = if light { ("light", "dark") } else { ("dark", "light") };
+    match chosen {
+        Some(theme) if theme.starts_with(wanted) => None,
+        Some(theme) if theme.starts_with(other) => Some(theme.replacen(other, wanted, 1)),
+        Some("auto") | None => Some(wanted.into()),
+        Some(_) => None, // a custom theme
+    }
 }
 
 #[derive(Serialize)]
@@ -236,6 +262,14 @@ mod tests {
     #[test]
     fn encodes_like_claude() {
         assert_eq!(encode("/Users/a/meu_app.com"), "-Users-a-meu-app-com");
+    }
+
+    #[test]
+    fn theme_follows_the_background() {
+        assert_eq!(matching_theme(Some("dark-daltonized"), true).as_deref(), Some("light-daltonized"));
+        assert_eq!(matching_theme(Some("dark-daltonized"), false), None);
+        assert_eq!(matching_theme(None, true).as_deref(), Some("light"));
+        assert_eq!(matching_theme(Some("custom:x"), true), None);
     }
 
     #[test]
