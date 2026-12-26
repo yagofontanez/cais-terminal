@@ -36,6 +36,7 @@ Depois do build, arraste o `Cais.app` para Aplicativos.
 | ⌘E | Prévia do site |
 | ⌘U | Uso e custo |
 | ⌘↵ | Enviar agora, sem esperar na fila, enquanto o agente trabalha |
+| Segurar ⌥ direita | Ditar a mensagem; Esc cancela |
 | ⌘T | Novo terminal |
 | ⌘D, ⇧⌘D | Dividir para a direita, para baixo |
 | ⌥⌘ setas | Mudar de divisão |
@@ -91,6 +92,12 @@ ou der erro, a fila fica em pausa até você continuar.
 O que você descarta pode ser trazido de volta até fechar o app. A mensagem pode ser escrita pelo Claude ou pelo opencode.
 Os commits feitos ali têm só você como autor: linhas `Co-authored-by` são removidas.
 
+## Ditado
+
+Segure a tecla `⌥` da direita, fale e solte: o texto entra na mensagem, onde está o cursor. O botão de microfone faz o mesmo com
+um clique. É o reconhecimento de fala do próprio macOS, em português e só no Mac: nenhum áudio é enviado. Na primeira vez o macOS
+pede permissão de Microfone e de Reconhecimento de Fala.
+
 ## Cópias separadas
 
 Na tela inicial, ligue **Cópia separada** para o agente trabalhar numa cópia do projeto, sem mexer nos seus arquivos nem nos
@@ -137,7 +144,11 @@ O botão de nuvem na lateral reúne o que cria o clima:
 - **Som de fundo**: chuva, café ou ruído. Abaixa sozinho enquanto o Spotify toca.
 - **Céu**: a Lua na fase de hoje, calculada no Mac. Com a sua cidade, a tela inicial mostra chuva, nuvens e pôr do sol.
 - **Letra**: passa sobre o eclipse, no tempo da música.
+- **Eclipse no ritmo da música**: a coroa pulsa na batida do que toca no Spotify. Precisa do macOS 14.2 e da permissão de Gravação de Áudio do Sistema.
 - **Agenda**: a próxima reunião no topo, com botão para entrar na chamada. Lê o app Calendário, com as contas que você tem no macOS.
+
+Para seguir a música, o Cais ouve só o Spotify, com a tela inicial à vista e a música tocando. O som vira dois números, batida e
+volume, e nunca é gravado.
 
 A agenda não sai do Mac. A letra e o clima usam a internet, e só depois que você liga: o nome da música vai para o
 [LRCLIB](https://lrclib.net); a busca e a cidade escolhida, para o [Open-Meteo](https://open-meteo.com).
@@ -172,6 +183,8 @@ sai do disco quando terminam.
 - `src-tauri/src/git.rs` e `src/ReviewPanel.tsx`: revisão, commit e push
 - `src-tauri/src/work.rs`: cópias do projeto
 - `src-tauri/src/vercel.rs`, `src/deploys.ts` e `src/DeploysDialog.tsx`: Vercel
+- `src-tauri/src/voice.rs`, `src/voice.ts` e `src/Dictation.tsx`: ditado
+- `src-tauri/src/music.rs` e `src/pulse.ts`: batida da música para o eclipse
 - `src-tauri/src/agenda.rs` e `src/agenda.ts`: próxima reunião
 - `src-tauri/src/web.rs`, `src/sky.ts`, `src/lyrics.ts` e `src/Verse.tsx`: clima, Lua e letra
 - `src/sounds.ts` e `src/Ambient.tsx`: sons e janela Ambiente

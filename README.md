@@ -13,6 +13,7 @@ A macOS terminal for working on many projects in one window, with Claude Code an
 - Attach images, PDFs and other files: drag them in, paste them or use the clip button
 - Review what changed, accept or discard each part, then commit and push without leaving the app
 - See your local site next to the conversation and send a picture of it to the agent
+- Hold the right ⌥ key and speak: your words become the message, recognized on your Mac
 - Line up the next messages while the agent works
 - Let several agents work at once, each in its own copy of the project, then review and join or discard each copy
 - See the project's Vercel deployments, and send the log of a failed one to the agent
@@ -21,6 +22,7 @@ A macOS terminal for working on many projects in one window, with Claude Code an
 - Type `/` for the agent's commands, skills and plugins
 - Eight themes, light and dark, and a color for each project
 - Spotify player that works with free accounts, with the lyrics passing over the eclipse
+- The eclipse can pulse to the beat of what Spotify is playing
 - Rain, café or noise in the background, quieter while music plays
 - The Moon in today's phase, and your city's weather in the sky
 - Your next meeting at the top, with a button to join the call
@@ -58,6 +60,7 @@ that swaps it in and reopens. If you move the repository, install by hand once.
 | ⌘E | Site preview |
 | ⌘U | Usage and cost |
 | ⌘↵ | Send now instead of queuing, while the agent works |
+| Hold right ⌥ | Dictate the message; Esc cancels |
 | ⌘T | New terminal |
 | ⌘D, ⇧⌘D | Split right, down |
 | ⌥⌘ arrows | Move between splits |
@@ -126,6 +129,13 @@ Projects and tabs are saved in `~/Library/Application Support/dev.cais.terminal/
 The player controls the Spotify app through AppleScript, with no login or API key. macOS asks for the Automation
 permission the first time.
 
+Dictation uses the speech recognition built into macOS, in Brazilian Portuguese and only on your Mac: no audio is sent
+anywhere. macOS asks for the Microphone and Speech Recognition permissions the first time.
+
+With the eclipse following the music, Cais listens to the sound of the Spotify app and nothing else, only while the start
+screen is visible and music is playing. The sound becomes two numbers, beat and loudness, and is never recorded. It needs
+macOS 14.2 and the System Audio Recording permission. It is off until you turn it on in Ambiente.
+
 Meetings come from the Calendar app, with any account you added to macOS, and stay on your Mac. The phase of the Moon is
 calculated. Lyrics and weather use the internet, only once you turn them on: lyrics send the name of the song to
 [LRCLIB](https://lrclib.net), and the weather sends your search and the city you pick to [Open-Meteo](https://open-meteo.com).
@@ -144,6 +154,8 @@ calculated. Lyrics and weather use the internet, only once you turn them on: lyr
 | `src-tauri/src/tray.rs`, `src/tray.ts` | Menu bar |
 | `src-tauri/src/usage.rs`, `src/UsageDialog.tsx` | Usage and cost |
 | `src-tauri/src/spotify.rs`, `update.rs` | Spotify, in-app update |
+| `src-tauri/src/voice.rs`, `src/voice.ts`, `src/Dictation.tsx` | Dictation |
+| `src-tauri/src/music.rs`, `src/pulse.ts` | The beat of the music, for the eclipse |
 | `src-tauri/src/agenda.rs`, `src/agenda.ts` | Next meeting |
 | `src-tauri/src/web.rs`, `src/sky.ts`, `src/lyrics.ts`, `src/Verse.tsx` | Weather, Moon and lyrics |
 | `src/sounds.ts`, `src/Ambient.tsx` | Background sounds and the Ambiente window |
