@@ -23,6 +23,15 @@ use tauri_plugin_notification::NotificationExt;
 /// something like `yes` slows down instead of freezing the window.
 const MAX_IN_FLIGHT: usize = 1024 * 1024;
 
+/// Marks where each command begins and ends. See the file for how.
+const ZSHENV: &str = include_str!("../shell/zshenv");
+
+/// Quiet details and visible names for `eza`, in the terminal's own palette.
+const EZA_COLORS: &str = "ur=90:uw=90:ux=90:ue=90:gr=90:gw=90:gx=90:tr=90:tw=90:tx=90:su=90:sf=90:xa=90:xx=90:\
+uu=90:un=90:gu=90:gn=90:da=90:hd=90:lc=90:in=90:bl=90:\
+sn=37:nb=90:nk=37:nm=33:ng=31:nt=31:sb=90:ub=90:uk=90:um=33:ug=31:ut=31:\
+di=34:ex=32:ln=36:lp=90:bu=0:do=0:co=0:tm=90:cm=90:sc=0:im=35:vi=35:mu=35:lo=35:cr=33";
+
 #[derive(Default)]
 struct Flow {
     state: Mutex<(usize, bool)>, // bytes in flight, closed
@@ -64,6 +73,8 @@ pub struct Ptys {
     panes: Mutex<HashMap<String, Pane>>,
     status_dir: PathBuf,
     settings: PathBuf,
+    /// Folder zsh reads `ZSHENV` from.
+    zsh: PathBuf,
 }
 
 impl Ptys {
@@ -72,7 +83,10 @@ impl Ptys {
         let _ = fs::remove_dir_all(&status_dir);
         fs::create_dir_all(&status_dir)?;
         let settings = data.to_path_buf();
-        Ok(Self { panes: Mutex::default(), status_dir, settings })
+        let zsh = data.join("zsh");
+        fs::create_dir_all(&zsh)?;
+        fs::write(zsh.join(".zshenv"), ZSHENV)?;
+        Ok(Self { panes: Mutex::default(), status_dir, settings, zsh })
     }
 }
 
@@ -97,13 +111,14 @@ pub struct SpawnRequest {
     rows: u16,
 }
 
+/// Returns whether the shell reports its commands.
 #[tauri::command(async)]
 pub fn spawn(
     app: AppHandle,
     ptys: State<'_, Ptys>,
     req: SpawnRequest,
     output: Channel<InvokeResponseBody>,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     // Ids become file names below.
     if !req.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         return Err("identificador inválido".into());
@@ -132,6 +147,17 @@ pub fn spawn(
     cmd.env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"));
     if std::env::var_os("LANG").is_none() && std::env::var_os("LC_ALL").is_none() {
         cmd.env("LANG", "en_US.UTF-8");
+    }
+
+    if std::env::var_os("EZA_COLORS").is_none() {
+        cmd.env("EZA_COLORS", EZA_COLORS);
+    }
+    let marks = !req.opencode && req.session.is_none() && Path::new(&shell).file_name().is_some_and(|n| n == "zsh");
+    if marks {
+        if let Some(own) = std::env::var_os("ZDOTDIR") {
+            cmd.env("CAIS_ZDOTDIR", own);
+        }
+        cmd.env("ZDOTDIR", &ptys.zsh);
     }
 
     let mut status = None;
@@ -234,7 +260,7 @@ pub fn spawn(
         }
         let _ = app.emit("pane-exit", &req.id);
     });
-    Ok(())
+    Ok(marks)
 }
 
 // write/resize/ack run on the main thread, which keeps them in call order.

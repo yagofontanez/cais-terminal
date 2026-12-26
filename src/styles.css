@@ -263,9 +263,10 @@ button.branch[aria-pressed="true"] { background: var(--active); color: var(--tex
 
 /* Terminals */
 .stage { position: relative; flex: 1; min-width: 0; min-height: 0; }
-.host, .terminal { width: 100%; height: 100%; }
+.host, .terminal { position: relative; width: 100%; height: 100%; }
 /* xterm paints its own black behind the last partial row */
 .terminal .xterm, .terminal .xterm-viewport, .terminal .xterm-scrollable-element { background-color: transparent !important; }
+.terminal .scrollbar.vertical > .slider { left: 6px !important; width: 6px !important; border-radius: 3px; }
 .pane { position: absolute; }
 .glass { height: 100%; padding: 5px 3px 9px 19px; border: 1px solid transparent; }
 .pane[data-split] { padding: 4px; }
@@ -279,6 +280,32 @@ button.branch[aria-pressed="true"] { background: var(--active); color: var(--tex
 .pane[data-split][data-active] .glass { border-color: color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 0 34px -12px var(--accent); }
 .pane[data-split]:not([data-active]) .terminal { opacity: 0.75; }
 [data-mode="light"] .pane[data-split]:not([data-active]) .terminal { opacity: 0.92; }
+
+/* One block per command, drawn over the terminal without covering its text */
+.blocks { position: absolute; z-index: 10; top: 0; left: 0; pointer-events: none; font-size: 11px; clip-path: inset(0 0 0 -16px); }
+.block { --c: color-mix(in srgb, var(--tint) 30%, transparent); position: absolute; top: 0; left: 0; right: 0; }
+.block[data-state="running"] { --c: var(--accent); }
+.block[data-state="failed"] { --c: var(--cut); }
+.block::before { content: ""; position: absolute; top: 0; left: -10px; width: min(460px, 70%); height: var(--row); background: linear-gradient(90deg, color-mix(in srgb, var(--c) 17%, transparent), transparent); }
+.block > i { position: absolute; top: 0; left: -10px; width: 2px; border-radius: 2px; background: var(--c); transition: background 0.2s; }
+.block[data-state="running"] > i { box-shadow: 0 0 12px var(--accent); animation: ember 1.8s ease-in-out infinite; }
+.block[data-state="ok"][data-on] > i { background: var(--accent); }
+@keyframes ember { 50% { opacity: 0.45; } }
+.block > div { position: absolute; top: 0; left: -10px; right: 16px; height: var(--row); display: flex; align-items: center; justify-content: flex-end; gap: 10px; color: var(--faint); font-variant-numeric: tabular-nums; white-space: pre; }
+.block[data-spaced] > div { top: calc(var(--row) * -1); }
+.block[data-spaced] > div::before { content: ""; order: -1; flex: 1; height: 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 60%, transparent), color-mix(in srgb, var(--tint) 12%, transparent)); }
+.block[data-state="failed"] span { color: var(--cut); }
+.block[data-state="running"] span { color: var(--accent); }
+.block span { overflow: hidden; text-overflow: ellipsis; }
+.block span:empty { display: none; }
+.block > div > div { display: none; gap: 2px; pointer-events: auto; }
+.block[data-on] > div > div { display: flex; }
+.block button { justify-content: center; width: 22px; height: 18px; border-radius: 6px; color: var(--muted); }
+.block button:hover { background: var(--hover); color: var(--text); }
+.pin { position: absolute; top: 0; left: -10px; right: 16px; height: calc(var(--row) + 4px); padding: 0 12px 0 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--raise); box-shadow: 0 8px 22px -8px var(--shadow); font: 12px "Geist Mono Variable", Menlo, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: auto; }
+.pin[hidden] { display: none; }
+.pin::before { content: "❯"; color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .block > i { animation: none !important; } }
 .stage:has([data-split]) { margin: 0 6px 6px; }
 .divider { position: absolute; z-index: 5; touch-action: none; }
 .divider[data-dir="row"] { width: 10px; margin-left: -5px; cursor: col-resize; }

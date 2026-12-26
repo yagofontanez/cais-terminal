@@ -1,0 +1,68 @@
+# Read by zsh in place of ~/.zshenv when Cais opens a terminal. It puts the
+# user's own configuration back in charge, then reports where each command
+# begins and ends (OSC 133), which is what Cais draws blocks from.
+if [[ -n ${CAIS_ZDOTDIR+x} ]]; then
+  export ZDOTDIR=$CAIS_ZDOTDIR
+  unset CAIS_ZDOTDIR
+else
+  unset ZDOTDIR
+fi
+[[ -r ${ZDOTDIR:-$HOME}/.zshenv ]] && builtin source "${ZDOTDIR:-$HOME}/.zshenv"
+
+if [[ -o interactive ]]; then
+  # Waits for the first prompt, when ~/.zshrc has already set everything up
+  _cais_setup() {
+    emulate -L zsh
+    precmd_functions=(_cais_precmd ${precmd_functions:#_cais_setup})
+    preexec_functions=(_cais_preexec $preexec_functions)
+    autoload -Uz add-zle-hook-widget
+    add-zle-hook-widget line-init _cais_line_init
+    add-zle-hook-widget line-finish _cais_line_finish
+    unfunction _cais_setup
+  }
+
+  # Safe inside an escape sequence, and read back with decodeURIComponent
+  _cais_encode() {
+    REPLY=${1//\%/%25}
+    REPLY=${REPLY//;/%3B}
+    REPLY=${REPLY//$'\n'/%0A}
+    REPLY=${REPLY//$'\t'/%09}
+    REPLY=${REPLY//[[:cntrl:]]/}
+  }
+
+  _cais_precmd() {
+    local code=$?
+    [[ -n $_cais_running ]] && builtin print -n "\e]133;D;$code\a"
+    unset _cais_running
+  }
+
+  _cais_preexec() {
+    emulate -L zsh
+    local REPLY command=${1:-$2}
+    (( $#command > 4000 )) && command="${command[1,4000]}…"
+    _cais_encode "$command"
+    command=$REPLY
+    _cais_encode "$PWD"
+    builtin print -rn -- $'\e]133;C;cmdline_url='"$command;cwd=$REPLY"$'\a'
+    typeset -g _cais_running=1
+  }
+
+  # The prompt is on screen and can be typed into
+  _cais_line_init() {
+    [[ $CONTEXT == start ]] && builtin print -n '\e]133;A\a'
+  }
+
+  # A command that was run keeps only a short prompt; the user's stays on the line being typed
+  _cais_line_finish() {
+    emulate -L zsh
+    [[ $CONTEXT == start ]] || return 0
+    local left=$PROMPT right=$RPROMPT
+    PROMPT=$'\n%{\e]133;B\a%}%F{8}❯%f '
+    RPROMPT=
+    zle reset-prompt
+    PROMPT=$left
+    RPROMPT=$right
+  }
+
+  precmd_functions+=(_cais_setup)
+fi

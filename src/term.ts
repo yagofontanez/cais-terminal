@@ -6,6 +6,7 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
+import { Blocks } from "./blocks";
 import { pastedFiles, quote, savePasted } from "./attachments";
 import type { Pane } from "./layout";
 import { corona, terminalTheme, type Theme } from "./theme";
@@ -47,6 +48,10 @@ class Session {
   private live = false;
   private disposed = false;
   private unacked = 0;
+  readonly blocks?: Blocks;
+  /** Typed as soon as the shell can take it. */
+  private first?: string;
+  private waiting?: ReturnType<typeof setTimeout>;
 
   constructor(private pane: Pane, private context: Context, onTitle: (title: string) => void) {
     this.element.className = "terminal";
@@ -58,7 +63,7 @@ class Session {
       cursorWidth: 2,
       fontFamily: FONT,
       fontSize: context.fontSize,
-      lineHeight: 1.3,
+      lineHeight: pane.kind === "shell" ? 1.4 : 1.3,
       scrollback: 10_000,
       theme: terminalTheme(corona(context.corona), context.theme),
       minimumContrastRatio: minimumContrast(context.theme),
@@ -70,6 +75,12 @@ class Session {
     this.term.unicode.activeVersion = "11";
     this.term.loadAddon(new WebLinksAddon((e, url) => void (e.metaKey && openUrl(url))));
     this.term.onData((data) => this.send(data));
+    if (pane.kind === "shell") {
+      this.first = context.first;
+      this.blocks = new Blocks(this.term, context.root, () => this.typeFirst());
+      this.element.addEventListener("mousemove", (e) => this.blocks!.point(e.clientY - this.element.getBoundingClientRect().top));
+      this.element.addEventListener("mouseleave", () => this.blocks!.point(null));
+    }
     this.term.onResize(({ cols, rows }) => {
       if (this.live) void invoke("resize", { id: pane.id, cols, rows });
     });
@@ -89,6 +100,19 @@ class Session {
     if (this.live) void invoke("write", { id: this.pane.id, data });
   }
 
+  private typeFirst() {
+    clearTimeout(this.waiting);
+    if (!this.first || !this.live) return;
+    this.send(`${this.first}\r`);
+    this.first = undefined;
+  }
+
+  /** Without marks from the shell, silence is the best sign that it is ready. */
+  private typeFirstAfter(ms: number) {
+    clearTimeout(this.waiting);
+    if (this.first) this.waiting = setTimeout(() => this.typeFirst(), ms);
+  }
+
   /** An image on the clipboard has no text to type, so it becomes a file and its path is typed. */
   private pasteFiles(e: ClipboardEvent) {
     const files = pastedFiles(e.clipboardData);
@@ -102,6 +126,7 @@ class Session {
     host.append(this.element);
     if (!this.term.element) {
       this.term.open(this.element);
+      if (this.blocks) this.element.append(this.blocks.layer);
       this.element.addEventListener("paste", (e) => this.pasteFiles(e), true);
     }
     // Browsers cap WebGL contexts at about 16, so only visible terminals hold one.
@@ -138,15 +163,10 @@ class Session {
     const { id, kind, session, cwd, agent } = this.pane;
     const { root, project, first } = this.context;
     const output = new Channel<ArrayBuffer>();
-    let command = kind === "shell" ? first : undefined;
+    let marks = true;
     output.onmessage = (data) => {
       if (this.disposed) return;
-      if (command) {
-        // The shell has started talking, so it is ready to be typed into
-        const line = `${command}\r`;
-        command = undefined;
-        setTimeout(() => this.send(line), 60);
-      }
+      if (!marks) this.typeFirstAfter(300);
       const bytes = new Uint8Array(data);
       this.term.write(bytes, () => {
         this.unacked += bytes.length;
@@ -157,12 +177,13 @@ class Session {
     };
     const { cols, rows } = this.term;
     try {
-      await invoke("spawn", {
+      marks = await invoke<boolean>("spawn", {
         req: { id, cwd: cwd ?? root, root, project, session: kind === "claude" ? session : null, opencode: agent === "opencode", prompt: kind === "claude" ? first : null, light: !!this.context.theme.light, cols, rows },
         output,
       });
       if (this.disposed) return void invoke("kill", { id });
       this.live = true;
+      this.typeFirstAfter(marks ? 10_000 : 1000);
       if (this.term.cols !== cols || this.term.rows !== rows)
         void invoke("resize", { id, cols: this.term.cols, rows: this.term.rows });
     } catch (error) {
@@ -183,6 +204,8 @@ class Session {
 
   dispose() {
     this.disposed = true;
+    clearTimeout(this.waiting);
+    this.blocks?.dispose();
     this.detach();
     this.term.dispose();
     return invoke("kill", { id: this.pane.id });

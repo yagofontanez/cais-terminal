@@ -15,6 +15,11 @@ function handle(e: KeyboardEvent): boolean {
     if (project) actions.selectProject(project.id);
     return true;
   }
+  if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+    const blocks = terminals.get(currentTab()?.active ?? "")?.blocks;
+    if (!blocks || e.shiftKey || (e.target as Element).closest?.(".find, .side")) return false;
+    return blocks.jump(e.key === "ArrowUp" ? -1 : 1), true;
+  }
   const key = e.key.toLowerCase();
   if (e.shiftKey) {
     if (key === "d") return actions.split("col"), true;
