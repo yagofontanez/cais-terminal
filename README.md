@@ -14,11 +14,16 @@ A macOS terminal for working on many projects in one window, with Claude Code an
 - Review what changed, accept or discard each part, then commit and push without leaving the app
 - See your local site next to the conversation and send a picture of it to the agent
 - Line up the next messages while the agent works
+- Let several agents work at once, each in its own copy of the project, then review and join or discard each copy
+- See the project's Vercel deployments, and send the log of a failed one to the agent
 - The menu bar shows who is working or waiting, and lets you answer permissions from there
 - See what each conversation and project cost
 - Type `/` for the agent's commands, skills and plugins
 - Eight themes, light and dark, and a color for each project
-- Spotify player that works with free accounts
+- Spotify player that works with free accounts, with the lyrics passing over the eclipse
+- Rain, café or noise in the background, quieter while music plays
+- The Moon in today's phase, and your city's weather in the sky
+- Your next meeting at the top, with a button to join the call
 
 The interface is in Brazilian Portuguese for now.
 
@@ -74,7 +79,7 @@ Eclipse, Abissal, Mata, Vinho and Breu are dark. Dia, Areia and Neblina are ligh
 Claude opens with the light or dark theme that fits the background; a conversation that is already open keeps its own
 until you reopen it.
 
-The Moon in the background is real: NASA's photo and elevation maps on a sphere that turns slowly.
+The Moon in the background is real: NASA's photo and elevation maps on a sphere, lit in today's phase.
 
 To add a theme, add an entry to `THEMES` in `src/theme.ts`. The tests check that its text is readable.
 
@@ -102,6 +107,15 @@ Accepting a change in the review panel stages it in git, so it is the same as `g
 takes everything. Commits made in the panel have you as the only author: `Co-authored-by` lines are removed. What you
 discard can be brought back until you quit the app. The agent can write the commit message.
 
+A separate copy is a [git worktree](https://git-scm.com/docs/git-worktree) in `~/.cais/worktrees`, on a branch of its own that
+starts at your last commit. Ignored `node_modules` and `.env` files come along. Joining is a merge into the branch the
+project is on; when both sides changed the same lines, the conflict is solved in the copy, never in your project. Closing a copy
+that still has work keeps it on the start screen. Claude's conversation continues in the project once its copy is gone;
+opencode's does not.
+
+Deployments are read with the [Vercel CLI](https://vercel.com/docs/cli) you are already signed in to, in projects linked with
+`vercel link`. Cais only reads them.
+
 The preview finds servers started from inside the project's folder. The page runs in a web view of its own, with no access
 to Cais.
 
@@ -112,6 +126,10 @@ Projects and tabs are saved in `~/Library/Application Support/dev.cais.terminal/
 The player controls the Spotify app through AppleScript, with no login or API key. macOS asks for the Automation
 permission the first time.
 
+Meetings come from the Calendar app, with any account you added to macOS, and stay on your Mac. The phase of the Moon is
+calculated. Lyrics and weather use the internet, only once you turn them on: lyrics send the name of the song to
+[LRCLIB](https://lrclib.net), and the weather sends your search and the city you pick to [Open-Meteo](https://open-meteo.com).
+
 | Path | What it does |
 | --- | --- |
 | `src-tauri/src/pty.rs` | Processes, output flow, status and notifications |
@@ -120,10 +138,15 @@ permission the first time.
 | `src/Conversation.tsx`, `src/Composer.tsx`, `src/attachments.ts` | How a conversation looks, writing, attachments |
 | `src-tauri/src/claude.rs` | Hooks, history and slash commands |
 | `src-tauri/src/git.rs`, `src/ReviewPanel.tsx` | Review, commit and push |
+| `src-tauri/src/work.rs` | Copies of the project: create, join, discard |
+| `src-tauri/src/vercel.rs`, `src/deploys.ts`, `src/DeploysDialog.tsx` | Vercel deployments |
 | `src-tauri/src/preview.rs`, `src/PreviewPanel.tsx` | Site preview |
 | `src-tauri/src/tray.rs`, `src/tray.ts` | Menu bar |
 | `src-tauri/src/usage.rs`, `src/UsageDialog.tsx` | Usage and cost |
 | `src-tauri/src/spotify.rs`, `update.rs` | Spotify, in-app update |
+| `src-tauri/src/agenda.rs`, `src/agenda.ts` | Next meeting |
+| `src-tauri/src/web.rs`, `src/sky.ts`, `src/lyrics.ts`, `src/Verse.tsx` | Weather, Moon and lyrics |
+| `src/sounds.ts`, `src/Ambient.tsx` | Background sounds and the Ambiente window |
 | `src/store.ts` | State and actions |
 | `src/layout.ts`, `src/term.ts` | Splits, xterm sessions |
 | `src/theme.ts`, `src/eclipse.ts`, `src/styles.css` | Themes, the live background, styles |

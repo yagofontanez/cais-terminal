@@ -91,6 +91,20 @@ ou der erro, a fila fica em pausa até você continuar.
 O que você descarta pode ser trazido de volta até fechar o app. A mensagem pode ser escrita pelo Claude ou pelo opencode.
 Os commits feitos ali têm só você como autor: linhas `Co-authored-by` são removidas.
 
+## Cópias separadas
+
+Na tela inicial, ligue **Cópia separada** para o agente trabalhar numa cópia do projeto, sem mexer nos seus arquivos nem nos
+de outro agente. É um [git worktree](https://git-scm.com/docs/git-worktree) em `~/.cais/worktrees`, num branch próprio que parte
+do seu último commit; `node_modules` e `.env` ignorados pelo git vão junto. No fim, `⌘G` revisa, faz o commit e junta a cópia no
+branch em que o projeto está, ou descarta tudo. Se os dois lados mudaram as mesmas linhas, o conflito é resolvido na cópia,
+nunca no projeto. Fechar uma cópia que ainda tem trabalho a deixa guardada na tela inicial. A conversa do Claude continua no
+projeto depois que a cópia some; a do opencode, não.
+
+## Vercel
+
+Em projetos ligados com `vercel link`, o topo mostra o último deploy. Clique para ver os outros e mandar o log de um que falhou
+para o agente. O Cais usa a [CLI da Vercel](https://vercel.com/docs/cli) já conectada à sua conta, só para ler.
+
 ## Prévia do site
 
 `⌘E` encontra os servidores iniciados dentro da pasta do projeto e abre a página ao lado da conversa. Capturar anexa uma imagem
@@ -116,6 +130,18 @@ Ele troca o app e reabre (`src-tauri/src/update.rs`). Se a pasta do projeto muda
 O player controla o app do Spotify no Mac por AppleScript: funciona na conta grátis, sem login nem chave.
 Na primeira vez o macOS pede permissão de Automação.
 
+## Ambiente
+
+O botão de nuvem na lateral reúne o que cria o clima:
+
+- **Som de fundo**: chuva, café ou ruído. Abaixa sozinho enquanto o Spotify toca.
+- **Céu**: a Lua na fase de hoje, calculada no Mac. Com a sua cidade, a tela inicial mostra chuva, nuvens e pôr do sol.
+- **Letra**: passa sobre o eclipse, no tempo da música.
+- **Agenda**: a próxima reunião no topo, com botão para entrar na chamada. Lê o app Calendário, com as contas que você tem no macOS.
+
+A agenda não sai do Mac. A letra e o clima usam a internet, e só depois que você liga: o nome da música vai para o
+[LRCLIB](https://lrclib.net); a busca e a cidade escolhida, para o [Open-Meteo](https://open-meteo.com).
+
 ## Temas
 
 ![Os oito temas](docs/themes.png)
@@ -129,7 +155,7 @@ Para criar um tema, adicione uma entrada em `THEMES` (`src/theme.ts`). Os testes
 ## Visual
 
 O fundo é um eclipse desenhado em tempo real (`src/eclipse.ts`). A Lua é real: a foto e o mapa de relevo da NASA
-numa esfera que gira devagar (`src-tauri/moon.py` prepara as texturas). Cada projeto tem uma coroa (`src/theme.ts`).
+numa esfera, iluminada na fase de hoje (`src-tauri/moon.py` prepara as texturas). Cada projeto tem uma coroa (`src/theme.ts`).
 O disco fica no centro na tela inicial e vai para o canto quando há um terminal. Ele só anima na tela inicial
 ou enquanto alguma conversa trabalha ou espera resposta; no resto do tempo fica parado para poupar bateria.
 A coroa acompanha os agentes: um arco corre pela borda enquanto trabalham, o brilho pulsa quando esperam você e uma onda de luz
@@ -144,6 +170,11 @@ sai do disco quando terminam.
 - `src-tauri/src/claude.rs`: hooks e histórico de conversas
 - `src/store.ts`: estado e ações; `src/layout.ts`: divisões; `src/term.ts`: xterm
 - `src-tauri/src/git.rs` e `src/ReviewPanel.tsx`: revisão, commit e push
+- `src-tauri/src/work.rs`: cópias do projeto
+- `src-tauri/src/vercel.rs`, `src/deploys.ts` e `src/DeploysDialog.tsx`: Vercel
+- `src-tauri/src/agenda.rs` e `src/agenda.ts`: próxima reunião
+- `src-tauri/src/web.rs`, `src/sky.ts`, `src/lyrics.ts` e `src/Verse.tsx`: clima, Lua e letra
+- `src/sounds.ts` e `src/Ambient.tsx`: sons e janela Ambiente
 - `src-tauri/src/preview.rs` e `src/PreviewPanel.tsx`: prévia do site
 - `src-tauri/src/tray.rs` e `src/tray.ts`: barra de menus
 - `src-tauri/src/usage.rs` e `src/UsageDialog.tsx`: uso e custo
