@@ -4,6 +4,7 @@ mod agenda;
 mod chat;
 mod claude;
 mod git;
+mod music;
 mod opencode;
 mod preview;
 mod projects;
@@ -13,6 +14,7 @@ mod tray;
 mod update;
 mod usage;
 mod vercel;
+mod voice;
 mod web;
 mod work;
 
@@ -125,6 +127,11 @@ fn main() {
             claude::claude_history,
             claude::claude_commands,
             opencode::opencode_history,
+            music::music_listen,
+            music::music_stop,
+            voice::voice_access,
+            voice::voice_start,
+            voice::voice_stop,
             git::git_review,
             git::git_changes,
             git::git_accept,

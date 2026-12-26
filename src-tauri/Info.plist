@@ -4,6 +4,12 @@
 <dict>
   <key>NSAppleEventsUsageDescription</key>
   <string>O Cais usa isto para mostrar e controlar a música do Spotify.</string>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>O Cais ouve só o Spotify, para o eclipse acompanhar a batida. Nada é gravado nem sai do seu Mac.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>O Cais usa o microfone só enquanto você dita uma mensagem.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>O Cais transforma sua voz em texto aqui mesmo no Mac, sem enviar o áudio.</string>
   <key>NSCalendarsFullAccessUsageDescription</key>
   <string>O Cais usa isto para mostrar sua próxima reunião no topo da janela. Nada sai do seu Mac.</string>
   <key>NSCalendarsUsageDescription</key>

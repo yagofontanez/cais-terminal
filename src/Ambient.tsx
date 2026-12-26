@@ -4,10 +4,11 @@ import { type CSSProperties, type ReactNode, useContext, useEffect, useState } f
 import type { Access } from "./agenda";
 import { CloseIcon } from "./icons";
 import { play, setVolume, SOUNDS, stop, useSound } from "./sounds";
+import { usePulseProblem } from "./pulse";
 import { SkyContext } from "./sky";
 import { actions, type City, useStore } from "./store";
 
-const PRIVACY = "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars";
+const PRIVACY = "x-apple.systempreferences:com.apple.preference.security?Privacy_";
 
 function Switch({ on, change, label, children }: { on: boolean; change: (on: boolean) => void; label: string; children?: ReactNode }) {
   return (
@@ -112,7 +113,23 @@ function Calendar() {
         Lê o app Calendário, com as contas que você tem nele. Nada sai do Mac.
       </Switch>
       {access === "denied" && (
-        <p className="hint" role="status">O macOS não deixou o Cais ver o Calendário. <button onClick={() => void openUrl(PRIVACY)}>Abrir Ajustes</button></p>
+        <p className="hint" role="status">O macOS não deixou o Cais ver o Calendário. <button onClick={() => void openUrl(`${PRIVACY}Calendars`)}>Abrir Ajustes</button></p>
+      )}
+    </>
+  );
+}
+
+function Pulse() {
+  const { pulse } = useStore().ambient;
+  const problem = usePulseProblem();
+  return (
+    <>
+      <Switch on={!!pulse} change={(pulse) => actions.setAmbient({ pulse })} label="Eclipse no ritmo da música">
+        Ouve só o Spotify, na tela inicial. O som não é gravado nem sai do Mac.
+      </Switch>
+      {pulse && problem === "unsupported" && <p className="hint" role="status">Precisa do macOS 14.2 ou mais novo.</p>}
+      {pulse && problem === "silent" && (
+        <p className="hint" role="status">O som do Spotify não está chegando. Se ele toca neste Mac, permita o Cais em Gravação de Áudio do Sistema. <button onClick={() => void openUrl(`${PRIVACY}AudioCapture`)}>Abrir Ajustes</button></p>
       )}
     </>
   );
@@ -132,6 +149,7 @@ export function AmbientContent() {
       <section>
         <h2>Música e agenda</h2>
         <Switch on={!!ambient.lyrics} change={(lyrics) => actions.setAmbient({ lyrics })} label="Letra na tela inicial">O nome da música que está tocando é enviado ao lrclib.net.</Switch>
+        <Pulse />
         <Calendar />
       </section>
     </>

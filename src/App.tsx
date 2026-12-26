@@ -8,11 +8,13 @@ import { ProjectHome, Welcome } from "./Home";
 import { leaves } from "./layout";
 import { Overlays } from "./Overlays";
 import { Panes } from "./Panes";
+import { usePulse } from "./pulse";
 import { Side } from "./Side";
 import { Sidebar } from "./Sidebar";
 import { SkyContext, useSky } from "./sky";
 import { activity, currentProject, currentTab, currentTheme, useStore } from "./store";
 import { accentOf, corona } from "./theme";
+import { useSpotify } from "./useSpotify";
 
 function useFileDrop() {
   useEffect(() => {
@@ -65,6 +67,16 @@ function useFullscreen() {
   return fullscreen;
 }
 
+function useVisible() {
+  const [visible, setVisible] = useState(!document.hidden);
+  useEffect(() => {
+    const update = () => setVisible(!document.hidden);
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
+  return visible;
+}
+
 export const SIDEBAR = 264;
 const HEADER = 52;
 
@@ -81,6 +93,10 @@ function Eclipse() {
   const share = state.side && project ? 1 - state.sideWidth : 1;
   const busy = doing === "working" || doing === "waiting";
   const { moon, rain, clouds, dusk } = useContext(SkyContext);
+
+  const playing = useSpotify().state?.status === "playing";
+  const visible = useVisible();
+  usePulse(!!state.ambient.pulse && home && visible && playing);
 
   useLayoutEffect(() => void (show.current = createEclipse(canvas.current!)), []);
   useLayoutEffect(() => {

@@ -53,11 +53,18 @@ async function load(sound: Sound, audio: AudioContext): Promise<AudioBuffer> {
   return buffer;
 }
 
+/** Off for a moment, so the microphone does not hear it. */
+let hushed = false;
+export function hush(on: boolean) {
+  hushed = on;
+  adjust(0.2);
+}
+
 /** Ears hear loudness in steps, so half the slider is a quarter of the signal. */
 export const level = (volume: number, music: boolean) => volume ** 2 * (music ? UNDER : 1);
 
 function adjust(seconds = 0.8) {
-  if (context && gain) gain.gain.setTargetAtTime(level(volume, playback()?.status === "playing"), context.currentTime, seconds / 3);
+  if (context && gain) gain.gain.setTargetAtTime(hushed ? 0 : level(volume, playback()?.status === "playing"), context.currentTime, seconds / 3);
 }
 
 function silence() {

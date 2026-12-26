@@ -367,6 +367,16 @@ main > header { container: top / inline-size; }
   transition: border-color 0.25s, box-shadow 0.25s;
 }
 .composer:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, transparent); box-shadow: 0 0 60px -14px var(--accent); }
+.composer[data-speaking] { border-color: var(--accent); box-shadow: 0 0 90px -10px var(--accent); }
+.mic { position: relative; }
+.mic[aria-pressed="true"], .mic[aria-pressed="true"]:hover { background: none; color: var(--ink); }
+.mic[aria-pressed="true"]::before { content: ""; position: absolute; inset: 2px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 calc(var(--level, 0) * 9px) color-mix(in srgb, var(--accent) 32%, transparent); transition: box-shadow 0.09s linear; z-index: -1; }
+.mic { z-index: 0; }
+.mic[data-is="opening"]::before, .mic[data-is="ending"]::before { opacity: 0.55; }
+.voice-problem { display: flex; align-items: center; gap: 10px; margin: 4px 12px 0; padding: 4px 4px 4px 12px; border-radius: 10px; background: var(--hover); font-size: 12.5px; color: var(--muted); }
+.voice-problem span { flex: 1; min-width: 0; line-height: 1.45; }
+.voice-problem button { flex: none; color: var(--accent); font-weight: 550; }
+.voice-problem .tool { color: var(--muted); }
 .composer textarea { display: block; width: 100%; min-height: 62px; box-sizing: content-box; width: calc(100% - 40px); padding: 18px 20px 4px; font-size: 15px; line-height: 1.5; resize: none; }
 .composer textarea[data-mode="shell"] { font-family: "Geist Mono Variable", monospace; font-size: 14px; }
 .composer-bar { display: flex; align-items: center; gap: 14px; padding: 8px 10px 10px 12px; }

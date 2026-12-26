@@ -24,6 +24,8 @@ export type Ambient = {
   /** Where the weather comes from; without it the sky is always clear. */
   city?: City;
   agenda: boolean;
+  /** The eclipse moves with the music, which needs macOS to let Cais hear Spotify. */
+  pulse?: boolean;
   /** Last background sound picked, and how loud, from 0 to 1. */
   sound: "rain" | "cafe" | "noise";
   volume: number;

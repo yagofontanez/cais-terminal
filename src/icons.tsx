@@ -8,6 +8,7 @@ const Icon = ({ children }: { children: ReactNode }) => (
 
 export const ShellIcon = () => <Icon><path d="m3 4.500 3.500 3.500L3 11.500M8.500 11.500H13" /></Icon>;
 export const ClaudeIcon = () => <Icon><path d="M8 2.500v11M3.240 5.250l9.520 5.500M12.760 5.250l-9.520 5.500" /></Icon>;
+export const MicIcon = () => <Icon><rect x="5.750" y="2" width="4.500" height="7.500" rx="2.250" /><path d="M3.500 7.500a4.500 4.500 0 0 0 9 0M8 12v2" /></Icon>;
 export const PlusIcon = () => <Icon><path d="M8 3.500v9M3.500 8h9" /></Icon>;
 export const CloseIcon = () => <Icon><path d="m4.500 4.500 7 7M11.500 4.500l-7 7" /></Icon>;
 export const FolderIcon = () => <Icon><path d="M2 4.500a1 1 0 0 1 1-1h3l1.500 1.500H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z" /></Icon>;

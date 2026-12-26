@@ -1,7 +1,9 @@
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Attachment, type Draft, fromFiles, fromPaths, pastedFiles, pickFiles, quote } from "./attachments";
 import { matching, type SlashCommand } from "./commands";
+import { MicButton, useDictation, VoiceProblem } from "./Dictation";
 import { AttachIcon, CloseIcon, FileIcon, SendIcon, StopIcon } from "./icons";
+import { cancel, finish } from "./voice";
 
 /** Who receives files dropped on the window: a pane id or "home". */
 export const drops = new Map<string, (paths: string[]) => void>();
@@ -96,7 +98,7 @@ export function Composer({ id, active, shell = false, placeholder, label, sendLa
   }, [id, shell]);
 
   const send = (message = text, now = false) => {
-    if (reading || busy) return;
+    if (reading || busy || speaking) return;
     // Sending can take this field off the screen before the state below is kept
     drafts.delete(id);
     onSend({ text: message.trim(), attachments: shell ? [] : attachments }, now);
@@ -121,11 +123,14 @@ export function Composer({ id, active, shell = false, placeholder, label, sendLa
     if (!value.startsWith("/")) setClosed(false);
   };
   const listId = `commands-${id}`;
+  const { voice, start } = useDictation(id, active && !shell && !busy, field, (said) => setDraft((d) => ({ ...d, text: said })));
+  const speaking = !!voice && voice.is !== "failed";
 
   return (
     <>
       <form
         className="composer"
+        data-speaking={speaking || undefined}
         onSubmit={(e) => {
           e.preventDefault();
           send();
@@ -153,7 +158,8 @@ export function Composer({ id, active, shell = false, placeholder, label, sendLa
           aria-expanded={menu}
           aria-controls={listId}
           aria-activedescendant={picked ? `${listId}-${picked.name}` : undefined}
-          placeholder={placeholder}
+          placeholder={speaking ? (voice.is === "listening" ? "Pode falar" : voice.is === "opening" ? "Abrindo o microfone" : "Entendendo") : placeholder}
+          readOnly={speaking}
           onChange={(e) => {
             if (onShell && !shell && !text && e.target.value === "!") return onShell(true);
             write(e.target.value);
@@ -165,6 +171,11 @@ export function Composer({ id, active, shell = false, placeholder, label, sendLa
             void attach(fromFiles(files));
           }}
           onKeyDown={(e) => {
+            if (speaking && (e.key === "Escape" || e.key === "Enter")) {
+              e.preventDefault();
+              e.stopPropagation();
+              return e.key === "Enter" ? finish(id) : cancel(id);
+            }
             if (picked && !e.nativeEvent.isComposing) {
               const move = { ArrowDown: 1, ArrowUp: -1 }[e.key];
               if (move) {
@@ -194,13 +205,15 @@ export function Composer({ id, active, shell = false, placeholder, label, sendLa
             if (!onStop || !empty) send(text, e.metaKey);
           }}
         />
+        <VoiceProblem id={id} voice={voice} />
         <div className="composer-bar">
           {!shell && <button type="button" className="tool" aria-label="Anexar arquivos" title="Anexar imagens e documentos" onClick={() => void attach(pickFiles())}><AttachIcon /></button>}
+          {!shell && <MicButton id={id} voice={voice} start={start} />}
           {children}
           {onStop && empty ? (
             <button type="button" className="send" aria-label="Parar" title="Parar (Esc)" onClick={onStop}><StopIcon /></button>
           ) : (
-            <button className="send" aria-label={sendLabel} disabled={!!reading || busy}><SendIcon /></button>
+            <button className="send" aria-label={sendLabel} disabled={!!reading || busy || speaking}><SendIcon /></button>
           )}
         </div>
       </form>

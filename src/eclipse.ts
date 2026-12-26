@@ -1,3 +1,4 @@
+import { pulse } from "./pulse";
 import type { Corona, Theme } from "./theme";
 
 const VERTEX = "attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }";
@@ -5,7 +6,7 @@ const FRAGMENT = `
 precision highp float;
 uniform vec2 center;
 uniform float radius, time, flow, light, flare, energy, rest, burst, height, day, ready, scale;
-uniform float turn, roll, real, rain, clouds, dusk;
+uniform float beat, loud, turn, roll, real, rain, clouds, dusk;
 uniform vec3 sun; // where its light comes from, for who looks at the moon with north up
 uniform sampler2D moon;
 uniform vec3 fire, halo, rim, top, bottom, canvas;
@@ -51,10 +52,11 @@ void main(){
   float rays = noise(vec3(dir * 8. + 20., lr * .8 - flow * .06)) * .5
              + noise(vec3(dir * 22. + 40., lr * 1.3 - flow * .1)) * .32
              + noise(vec3(dir * 60. + 90., lr * 1.6 - flow * .14)) * .18;
-  float reach = mix(.4, 1.7, big) * (1. + energy * .45);
+  float reach = mix(.4, 1.7, big) * (1. + energy * .45 + loud * .3 + beat * .8);
   float outside = smoothstep(-1.2, 1.2, (r - 1.) * radius);
   float body = exp(-d / (.33 * reach)) * (.5 + 1.15 * (rays - .42) * min(d * 4., 1.) * 1.7);
-  float glow = max(body, 0.);
+  // The music pushes the rays out, and each beat runs along them from the edge
+  float glow = max(body, 0.) * (1. + beat * .38) + beat * exp(-pow((d - .1) / .12, 2.)) * rays * .45;
   float bead = distance(p, vec2(-.669, .743)); // the diamond ring: last bead of sun at the edge
   float spark = (exp(-pow(bead / .05, 2.)) * 1.3 + exp(-bead / .15) * .45) * (.8 + flare * (1.5 + .8 * sin(time * 3.2)));
   // Working: a hot arc runs around the edge, with a tail behind it
@@ -165,7 +167,7 @@ export function createEclipse(canvas: HTMLCanvasElement) {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(gl.getAttribLocation(program, "p"), 2, gl.FLOAT, false, 0, 0);
     uniforms = Object.fromEntries(
-      ["center", "time", "flow", "burst", "height", "radius", "light", "flare", "energy", "rest", "day", "ready", "scale", "turn", "roll", "real", "sun", "rain", "clouds", "dusk", ...COLORS].map((n) => [n, gl.getUniformLocation(program, n)]),
+      ["center", "time", "flow", "burst", "height", "radius", "light", "flare", "energy", "rest", "day", "ready", "scale", "beat", "loud", "turn", "roll", "real", "sun", "rain", "clouds", "dusk", ...COLORS].map((n) => [n, gl.getUniformLocation(program, n)]),
     );
   };
   setup();
@@ -194,6 +196,8 @@ export function createEclipse(canvas: HTMLCanvasElement) {
   let flow = 40;
   /** How much the moon turned. A real one always shows the same side. */
   let turn = 0;
+  /** The sound as drawn: up at once, down softly. */
+  const felt = { beat: 0, loud: 0 };
   /** How far the wave went, from 0 to 1. */
   let burst = 1;
 
@@ -215,11 +219,14 @@ export function createEclipse(canvas: HTMLCanvasElement) {
     // Slow drift does not need 60 frames per second; movement does.
     for (const key in goal)
       goal[key].forEach((g, i) => (moving ||= Math.abs(g - now[key][i]) > (Math.abs(g) + 1) * 0.0015));
-    if (!moving && t - last < 38) return void (frame = requestAnimationFrame(draw));
+    const music = !calm.matches && (pulse.beat > 0.01 || pulse.loud > 0.01 || felt.beat > 0.01 || felt.loud > 0.01);
+    if (!moving && !music && t - last < 38) return void (frame = requestAnimationFrame(draw));
     last = t;
     if (!calm.matches) {
       time += elapsed;
-      flow += elapsed * (1 + now.energy[0] * 1.8);
+      flow += elapsed * (1 + now.energy[0] * 1.8 + felt.loud * 1.2 + felt.beat * 2.5);
+      felt.beat += (pulse.beat - felt.beat) * (1 - Math.exp(-elapsed * (pulse.beat > felt.beat ? 26 : 9)));
+      felt.loud += (pulse.loud - felt.loud) * (1 - Math.exp(-elapsed * 5));
     }
     burst = Math.min(1, burst + elapsed / 2.4);
     const side = Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
@@ -238,6 +245,8 @@ export function createEclipse(canvas: HTMLCanvasElement) {
     gl.uniform1f(uniforms.flow, flow);
     gl.uniform1f(uniforms.burst, burst);
     gl.uniform1f(uniforms.scale, scale);
+    gl.uniform1f(uniforms.beat, calm.matches ? 0 : felt.beat);
+    gl.uniform1f(uniforms.loud, calm.matches ? 0 : felt.loud);
     gl.uniform1f(uniforms.turn, turn);
     gl.uniform3fv(uniforms.sun, now.sun);
     for (const k of ["light", "flare", "energy", "rest", "day", "ready", "roll", "real", "rain", "clouds", "dusk"]) gl.uniform1f(uniforms[k], now[k][0]);
