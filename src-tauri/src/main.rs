@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agenda;
 mod chat;
 mod claude;
 mod git;
@@ -11,6 +12,9 @@ mod spotify;
 mod tray;
 mod update;
 mod usage;
+mod vercel;
+mod web;
+mod work;
 
 use std::{fs, path::PathBuf};
 use tauri::{
@@ -142,6 +146,19 @@ fn main() {
             usage::usage_of,
             spotify::spotify_state,
             spotify::spotify_send,
+            work::work_create,
+            work::work_list,
+            work::work_review,
+            work::work_merge,
+            work::work_update,
+            work::work_remove,
+            vercel::vercel_deployments,
+            vercel::vercel_log,
+            web::lyrics,
+            web::cities,
+            web::weather,
+            agenda::agenda_access,
+            agenda::agenda_next,
             update::update_available,
             update::update_install,
         ])

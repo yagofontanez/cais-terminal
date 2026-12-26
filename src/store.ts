@@ -5,21 +5,38 @@ import { useSyncExternalStore } from "react";
 import type { Draft } from "./attachments";
 import { type Agent, AGENTS, forgetQueue } from "./chat";
 import { chats } from "./chats";
-import { isChat, leaves, neighbor, type Node, type Pane, removePane, setRatio, type Side, splitPane, updatePane } from "./layout";
+import { isChat, leaves, neighbor, type Node, type Pane, removePane, setRatio, type Side, splitPane, updatePane, type Work } from "./layout";
 import { terminals } from "./term";
 import { CORONAS, resolveTheme, themeVariables } from "./theme";
 
 export type Tab = { id: string; root: Node; active: string };
-export type Project = { id: string; path: string; name: string; corona: number; tabs: Tab[]; activeTab: string | null; /** Agents may run here without asking first. */ trusted?: boolean; /** Last address seen in the preview. */ preview?: string };
+/** What Cais remembers about a copy. That it exists, and what is in it, git tells. */
+export type Task = Work & { title?: string; session?: string; agent?: Pane["agent"] };
+export type Project = { id: string; path: string; name: string; corona: number; tabs: Tab[]; activeTab: string | null; /** Agents may run here without asking first. */ trusted?: boolean; /** Last address seen in the preview. */ preview?: string; tasks?: Task[] };
 export type Info = { process?: string; busy: boolean; cwd?: string; status?: string; session?: string };
 export type Activity = "waiting" | "working" | "done" | null;
+export type City = { name: string; region: string; latitude: number; longitude: number };
+export type Ambient = {
+  /** Undefined until the user answers: it sends the name of the song to a server. */
+  lyrics?: boolean;
+  /** The moon as it is today, instead of one that turns slowly. */
+  moon: boolean;
+  /** Where the weather comes from; without it the sky is always clear. */
+  city?: City;
+  agenda: boolean;
+  /** Last background sound picked, and how loud, from 0 to 1. */
+  sound: "rain" | "cafe" | "noise";
+  volume: number;
+};
 export type Overlay =
   | { type: "palette" }
   | { type: "history" }
   | { type: "appearance" }
   | { type: "usage" }
+  | { type: "ambient" }
+  | { type: "deploys" }
   | { type: "menu"; project: string; x: number; y: number }
-  | { type: "confirm"; title: string; body: string; action: string; run: () => void }
+  | { type: "confirm"; title: string; body: string; action: string; run: () => void; /** There is nothing to choose. */ notice?: true }
   | null;
 
 export type State = {
@@ -36,6 +53,7 @@ export type State = {
   opencodeModel?: string;
   /** Share of the window the side panel takes. */
   sideWidth: number;
+  ambient: Ambient;
   // below: not saved
   info: Record<string, Info>;
   unseen: Record<string, true>;
@@ -44,7 +62,7 @@ export type State = {
   finding: boolean;
   /** What is open next to the conversation. */
   side: "review" | "preview" | null;
-  /** Files changed in the current project. */
+  /** Files changed in the folder on screen. */
   changes: number;
   /** Goes up each time an agent finishes. */
   finished: number;
@@ -52,7 +70,7 @@ export type State = {
 };
 
 let state: State = {
-  ready: false, projects: [], activeProject: null, sidebar: true, fontSize: 13, theme: "eclipse", agent: "claude", sideWidth: 0.46,
+  ready: false, projects: [], activeProject: null, sidebar: true, fontSize: 13, theme: "eclipse", agent: "claude", sideWidth: 0.46, ambient: { moon: true, agenda: false, sound: "rain", volume: 0.5 },
   info: {}, unseen: {}, branches: {}, overlay: null, finding: false, side: null, changes: 0, finished: 0, update: "none",
 };
 /** Waiting for its pane to start; see newTab. */
@@ -63,13 +81,13 @@ let saveTimer = 0;
 function save(): Promise<unknown> {
   clearTimeout(saveTimer);
   saveTimer = 0;
-  const { projects, activeProject, sidebar, fontSize, theme, agent, opencodeModel, sideWidth } = state;
-  return invoke("save_state", { state: { version: 1, projects, activeProject, sidebar, fontSize, theme, agent, opencodeModel, sideWidth } });
+  const { projects, activeProject, sidebar, fontSize, theme, agent, opencodeModel, sideWidth, ambient } = state;
+  return invoke("save_state", { state: { version: 1, projects, activeProject, sidebar, fontSize, theme, agent, opencodeModel, sideWidth, ambient } });
 }
 
 function set(patch: Partial<State>) {
   const persist =
-    state.ready && (["projects", "activeProject", "sidebar", "fontSize", "theme", "agent", "opencodeModel", "sideWidth"] as const).some((k) => k in patch && patch[k] !== state[k]);
+    state.ready && (["projects", "activeProject", "sidebar", "fontSize", "theme", "agent", "opencodeModel", "sideWidth", "ambient"] as const).some((k) => k in patch && patch[k] !== state[k]);
   state = { ...state, ...patch };
   listeners.forEach((l) => l());
   if (persist && !saveTimer) saveTimer = window.setTimeout(() => void save(), 300);
@@ -98,6 +116,18 @@ export const currentProject = (s = state) => s.projects.find((p) => p.id === s.a
 export const currentTab = (s = state) => {
   const project = currentProject(s);
   return project?.tabs.find((t) => t.id === project.activeTab) ?? null;
+};
+/** Where a pane works: the project's folder or a copy of it. */
+export const rootOf = (pane: Pane | undefined | null, project: Project) => pane?.work?.path ?? project.path;
+export const currentPane = (s = state) => {
+  const tab = currentTab(s);
+  return tab ? leaves(tab.root).find((p) => p.id === tab.active) ?? null : null;
+};
+export const panesOf = (project: Project) => project.tabs.flatMap((t) => leaves(t.root));
+/** Copies nobody has open. */
+export const idleTasks = (project: Project) => {
+  const open = new Set(panesOf(project).map((p) => p.work?.path));
+  return (project.tasks ?? []).filter((t) => !open.has(t.path));
 };
 const visiblePanes = () => {
   const tab = currentTab();
@@ -148,24 +178,43 @@ export function paneTitle(pane: Pane, project: Project, s = state): string {
   const info = s.info[pane.id];
   if (info?.busy && info.process) return /^\d+\.\d+/.test(info.process) ? "claude" : info.process;
   const cwd = info?.cwd ?? pane.cwd;
-  return cwd && cwd !== project.path ? basename(cwd) : "Terminal";
+  return cwd && cwd !== rootOf(pane, project) ? basename(cwd) : "Terminal";
 }
 
 const makePane = (kind: Pane["kind"], extra: Partial<Pane> = {}): Pane => ({
   type: "pane", id: uid(), kind, ...(kind === "claude" && !extra.agent ? { session: uid() } : {}), ...extra,
 });
 
-function dropPanes(panes: Pane[]) {
+async function dropPanes(panes: Pane[]) {
   const info = { ...state.info };
   const unseen = { ...state.unseen };
+  const closing: Promise<unknown>[] = [];
   for (const { id } of panes) {
-    void terminals.close(id);
-    void chats.close(id);
+    closing.push(terminals.close(id), chats.close(id));
     forgetQueue(id);
     delete info[id];
     delete unseen[id];
   }
   set({ info, unseen });
+  await Promise.all(closing);
+}
+
+const setTask = (project: string, path: string, change: (t: Task) => Task | null) =>
+  setProject(project, (p) => ({ ...p, tasks: (p.tasks ?? []).flatMap((t) => (t.path === path ? (change(t) ?? []) : t)) }));
+
+/** A copy nobody has open anymore goes away on its own only when there is nothing in it to lose. */
+async function leaveWork(project: string, work: Work, discard: boolean) {
+  const at = state.projects.find((p) => p.id === project);
+  const task = at?.tasks?.find((t) => t.path === work.path);
+  if (!at || !task || !idleTasks(at).includes(task)) return;
+  const { path, branch, session, agent } = task;
+  try {
+    await invoke("work_remove", { path: at.path, work: { path, branch }, force: discard, session: (!agent && session) || null });
+    setTask(project, path, () => null);
+  } catch (error) {
+    // Not being ready to go is the usual case, and the start screen lists it
+    if (discard) set({ overlay: { type: "confirm", title: "A cópia não foi apagada", body: String(error), action: "Tentar de novo", run: () => void leaveWork(project, work, true) } });
+  }
 }
 
 /** Asks first if closing would interrupt something that cannot be picked up again. */
@@ -184,7 +233,7 @@ function guard(panes: Pane[], action: string, run: () => void, body?: string) {
   });
 }
 
-function detachPane(id: string) {
+function detachPane(id: string, discard = false) {
   const at = locate(id);
   if (!at) return;
   const { project, tab } = at;
@@ -200,7 +249,9 @@ function detachPane(id: string) {
       return { ...p, tabs, activeTab: p.activeTab === tab.id ? next : p.activeTab };
     });
   }
-  dropPanes([at.pane]);
+  const { work, kind, title, session, agent } = at.pane;
+  if (work && kind === "claude") setTask(project.id, work.path, (t) => ({ ...t, title: title ?? t.title, session: session ?? t.session, agent }));
+  void dropPanes([at.pane]).then(() => work && leaveWork(project.id, work, discard));
   markSeen();
 }
 
@@ -211,6 +262,7 @@ export const actions = {
   side: (side: State["side"]) => set({ side: side === state.side || !currentProject() ? null : side }),
   resizeSide: (width: number) => set({ sideWidth: Math.min(0.72, Math.max(0.28, width)) }),
   setChanges: (changes: number) => changes !== state.changes && set({ changes }),
+  setAmbient: (patch: Partial<Ambient>) => set({ ambient: { ...state.ambient, ...patch } }),
   toggleSidebar: () => set({ sidebar: !state.sidebar }),
 
   zoom(delta: number) {
@@ -263,14 +315,18 @@ export const actions = {
   removeProject(id: string) {
     const project = state.projects.find((p) => p.id === id);
     if (!project) return;
-    const panes = project.tabs.flatMap((t) => leaves(t.root));
-    guard(panes, "Remover projeto", () => {
+    const panes = panesOf(project);
+    const copies = project.tasks?.length;
+    const body = copies ? `${copies === 1 ? "Uma cópia deste projeto continua" : `${copies} cópias deste projeto continuam`} no computador e ${copies === 1 ? "volta" : "voltam"} a aparecer quando você abrir a pasta de novo.` : undefined;
+    const remove = () => {
       const index = state.projects.findIndex((p) => p.id === id);
       const projects = state.projects.filter((p) => p.id !== id);
       const next = projects[Math.min(index, projects.length - 1)]?.id ?? null;
       set({ projects, activeProject: state.activeProject === id ? next : state.activeProject });
-      dropPanes(panes);
-    });
+      void dropPanes(panes);
+    };
+    if (body) set({ overlay: { type: "confirm", title: `Remover ${project.name} da lista?`, body, action: "Remover projeto", run: () => guard(panes, "Remover projeto", remove) } });
+    else guard(panes, "Remover projeto", remove);
   },
 
   /** The start screen of a project, where a new conversation is written. */
@@ -280,18 +336,56 @@ export const actions = {
     set({ activeProject: id, finding: false });
   },
   /** `first` is a message for Claude or a command for the shell. It is never saved, so it runs once. */
-  newTab(kind: Pane["kind"], extra?: Partial<Pane>, first?: Draft) {
-    const project = currentProject();
+  newTab(kind: Pane["kind"], extra?: Partial<Pane>, first?: Draft, into = state.activeProject) {
+    const project = state.projects.find((p) => p.id === into);
     if (!project) return set({ overlay: { type: "palette" } });
     const pane = makePane(kind, extra);
     if (first) firstInput.set(pane.id, first);
     const tab: Tab = { id: uid(), root: pane, active: pane.id };
     setProject(project.id, (p) => ({ ...p, tabs: [...p.tabs, tab], activeTab: tab.id }));
   },
+  /** Starts a conversation in a copy of the project, made from its last commit. */
+  async newWork(project: Project, name: string, extra: Partial<Pane>, first: Draft) {
+    const work = await invoke<Work>("work_create", { path: project.path, name });
+    setProject(project.id, (p) => ({ ...p, tasks: [...(p.tasks ?? []), { ...work, title: name, agent: extra.agent }] }));
+    actions.newTab("claude", { ...extra, work }, first, project.id);
+    void refreshBranches();
+  },
+  /** Back to a copy that was left for later. */
+  openWork(task: Task) {
+    const { path, branch, session, title, agent } = task;
+    actions.newTab("claude", { work: { path, branch }, agent, ...(session ? { session, title } : {}) });
+  },
+  /** Copies git knows about and Cais does not, as after the project was removed from the list. */
+  foundWork(project: string, found: Work[]) {
+    const { tasks = [] } = state.projects.find((p) => p.id === project) ?? {};
+    const missing = found.filter((w) => !tasks.some((t) => t.path === w.path));
+    if (missing.length) setProject(project, (p) => ({ ...p, tasks: [...(p.tasks ?? []), ...missing.map(({ path, branch }) => ({ path, branch }))] }));
+  },
+  /** Closes everything open in a copy. With `discard` its work goes too, joined or not. */
+  closeWork(project: Project, work: Work, discard: boolean) {
+    const panes = panesOf(project).filter((p) => p.work?.path === work.path);
+    const run = () => {
+      if (!panes.length) return void leaveWork(project.id, work, discard);
+      panes.forEach((p) => detachPane(p.id, discard));
+    };
+    if (!discard) return guard(panes, "Fechar", run);
+    set({
+      overlay: {
+        type: "confirm",
+        title: "Descartar esta cópia?",
+        body: "Tudo o que foi feito nela e não foi juntado é apagado, e não dá para desfazer. O projeto não muda.",
+        action: "Descartar cópia",
+        run,
+      },
+    });
+  },
   /** Opens a past conversation, or goes to it if it is already open. */
   resume(session: string, title: string, agent?: Pane["agent"]) {
     for (const tab of currentProject()?.tabs ?? [])
       for (const pane of leaves(tab.root)) if (pane.session === session) return actions.reveal(pane.id);
+    const task = currentProject()?.tasks?.find((t) => t.session === session);
+    if (task) return actions.openWork(task);
     actions.newTab("claude", { session, title, agent });
   },
   /** Switches a conversation between Cais and the agent's own interface. The conversation goes along. */
@@ -311,6 +405,7 @@ export const actions = {
     setProject(project.id, (p) => ({ ...p, activeTab: id }));
     set({ activeProject: project.id, finding: false });
     markSeen();
+    void refreshChanges();
   },
   cycleTab(by: number) {
     const project = currentProject();
@@ -329,7 +424,7 @@ export const actions = {
     const project = currentProject();
     const tab = currentTab();
     if (!project || !tab) return actions.newTab("shell");
-    const pane = makePane("shell", { cwd: state.info[tab.active]?.cwd });
+    const pane = makePane("shell", { cwd: state.info[tab.active]?.cwd, work: currentPane()?.work });
     setTab(project.id, tab.id, (t) => ({ ...t, root: splitPane(t.root, t.active, dir, pane, uid()), active: pane.id }));
   },
   resizeSplit(split: string, ratio: number) {
@@ -398,18 +493,24 @@ export const actions = {
 };
 
 async function refreshBranches() {
-  const branches = await invoke<Record<string, string>>("branches", { paths: state.projects.map((p) => p.path) });
+  const branches = await invoke<Record<string, string>>("branches", { paths: state.projects.flatMap((p) => [p.path, ...(p.tasks ?? []).map((t) => t.path)]) });
   if (JSON.stringify(branches) !== JSON.stringify(state.branches)) set({ branches });
 }
 
+/** The folder of what is on screen. */
+export const currentRoot = (s = state) => {
+  const project = currentProject(s);
+  return project && rootOf(currentPane(s), project);
+};
+
 let counting = false;
 async function refreshChanges() {
-  const path = currentProject()?.path;
+  const path = currentRoot();
   if (!path || !state.branches[path]) return actions.setChanges(0);
   if (counting || document.hidden) return;
   counting = true;
   const changes = await invoke<number>("git_changes", { path }).finally(() => (counting = false));
-  if (path === currentProject()?.path) actions.setChanges(changes);
+  if (path === currentRoot()) actions.setChanges(changes);
 }
 
 async function checkUpdate() {
@@ -447,6 +548,7 @@ export async function start() {
     agent: saved?.agent ?? "claude",
     opencodeModel: saved?.opencodeModel,
     sideWidth: saved?.sideWidth ?? 0.46,
+    ambient: { ...state.ambient, ...saved?.ambient },
   });
   applyTheme();
   systemLight.addEventListener("change", () => {

@@ -52,7 +52,7 @@ pub struct Review {
 }
 
 /// Apps opened from the Finder don't get the user's PATH, which hooks and credential helpers need.
-fn login_env() -> &'static HashMap<String, String> {
+pub fn login_env() -> &'static HashMap<String, String> {
     static ENV: OnceLock<HashMap<String, String>> = OnceLock::new();
     ENV.get_or_init(|| {
         let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
@@ -79,22 +79,22 @@ fn detach(cmd: &mut Command) {
     }
 }
 
-const LATE: &str = "O agente demorou demais para responder. Tente de novo ou escreva a mensagem.";
+const LATE: &str = "Demorou demais para responder. Tente de novo.";
 const PATIENCE: Duration = Duration::from_secs(75);
 
-struct Ran {
-    ok: bool,
-    code: Option<i32>,
-    out: String,
-    err: String,
+pub struct Ran {
+    pub ok: bool,
+    pub code: Option<i32>,
+    pub out: String,
+    pub err: String,
 }
 
-fn run(cmd: Command, input: Option<&str>) -> Result<Ran, String> {
+pub fn run(cmd: Command, input: Option<&str>) -> Result<Ran, String> {
     run_for(cmd, input, None)
 }
 
 /// Past `limit` everything the command started is stopped, and it fails.
-fn run_for(mut cmd: Command, input: Option<&str>, limit: Option<Duration>) -> Result<Ran, String> {
+pub fn run_for(mut cmd: Command, input: Option<&str>, limit: Option<Duration>) -> Result<Ran, String> {
     cmd.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
     detach(&mut cmd);
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
@@ -126,7 +126,7 @@ fn run_for(mut cmd: Command, input: Option<&str>, limit: Option<Duration>) -> Re
     })
 }
 
-fn command(root: &str, args: &[&str]) -> Command {
+pub fn command(root: &str, args: &[&str]) -> Command {
     let mut cmd = Command::new("git");
     cmd.args(["-c", "core.quotepath=off"])
         .args(args)
@@ -137,7 +137,7 @@ fn command(root: &str, args: &[&str]) -> Command {
     cmd
 }
 
-fn finish(ran: Ran) -> Result<String, String> {
+pub fn finish(ran: Ran) -> Result<String, String> {
     if ran.ok {
         return Ok(ran.out);
     }
@@ -146,18 +146,18 @@ fn finish(ran: Ran) -> Result<String, String> {
 }
 
 /// Only looks, and never takes the lock an agent may need at the same time.
-fn look(root: &str, args: &[&str]) -> Result<String, String> {
+pub fn look(root: &str, args: &[&str]) -> Result<String, String> {
     let mut cmd = command(root, args);
     cmd.env("GIT_OPTIONAL_LOCKS", "0");
     finish(run(cmd, None)?)
 }
 
-fn change(root: &str, args: &[&str], input: Option<&str>) -> Result<String, String> {
+pub fn change(root: &str, args: &[&str], input: Option<&str>) -> Result<String, String> {
     finish(run(command(root, args), input)?)
 }
 
 /// For what runs hooks or talks to a server.
-fn full(root: &str, args: &[&str], input: Option<&str>) -> Result<String, String> {
+pub fn full(root: &str, args: &[&str], input: Option<&str>) -> Result<String, String> {
     let mut cmd = command(root, args);
     cmd.envs(login_env());
     finish(run(cmd, input)?)
@@ -193,13 +193,13 @@ fn split(diff: &str) -> Vec<Diff> {
 
 const PLAIN: &[&str] = &["--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/"];
 
-fn diffs(root: &str, accepted: bool) -> Result<Vec<(String, Diff)>, String> {
+fn diffs(root: &str, what: &[&str]) -> Result<Vec<(String, Diff)>, String> {
     let ask = |extra: &[&str]| {
         // Leaves out most of what is said about files in conflict; the rest is dropped below
         let mut args = vec!["diff", "--diff-filter=u"];
         args.extend(PLAIN);
-        args.extend(accepted.then_some("--cached"));
         args.extend(extra);
+        args.extend(what);
         look(root, &args)
     };
     let names = ask(&["--name-only", "-z"])?;
@@ -209,6 +209,22 @@ fn diffs(root: &str, accepted: bool) -> Result<Vec<(String, Diff)>, String> {
         return Err("Os arquivos mudaram durante a leitura.".into());
     }
     Ok(names.into_iter().zip(files).collect())
+}
+
+fn kind(diff: &Diff) -> &'static str {
+    if diff.header.contains("\nnew file mode") {
+        "new"
+    } else if diff.header.contains("\ndeleted file mode") {
+        "deleted"
+    } else {
+        "changed"
+    }
+}
+
+/// What was committed between two points, for reading only.
+pub fn between(root: &str, from: &str, to: &str) -> Result<Vec<File>, String> {
+    let found = diffs(root, &[from, to])?;
+    Ok(found.into_iter().take(MAX_FILES).map(|(path, diff)| File { path, kind: kind(&diff), accepted: None, pending: Some(diff) }).collect())
 }
 
 /// A file git does not know yet, as a diff that adds everything.
@@ -266,17 +282,11 @@ fn review(path: &str) -> Result<Option<Review>, String> {
         }
     }
     for accepted in [true, false] {
-        for (name, diff) in diffs(&root, accepted)? {
+        for (name, diff) in diffs(&root, if accepted { &["--cached"] } else { &[] })? {
             if files.get(&name).is_some_and(|f| f.kind == "conflict") {
                 continue;
             }
-            let kind = if diff.header.contains("\nnew file mode") {
-                "new"
-            } else if diff.header.contains("\ndeleted file mode") {
-                "deleted"
-            } else {
-                "changed"
-            };
+            let kind = kind(&diff);
             let file = files.entry(name.clone()).or_insert(File { path: name, kind, accepted: None, pending: None });
             if accepted {
                 file.accepted = Some(diff);
@@ -486,12 +496,12 @@ pub fn git_message(root: String, all: bool, opencode: bool, model: Option<String
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
-    struct Repo(std::path::PathBuf);
+    pub struct Repo(pub std::path::PathBuf);
     impl Repo {
-        fn new(name: &str) -> Self {
+        pub fn new(name: &str) -> Self {
             let dir = std::env::temp_dir().join(format!("cais-git-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(&dir).unwrap();
@@ -501,13 +511,13 @@ mod tests {
             }
             repo
         }
-        fn root(&self) -> String {
+        pub fn root(&self) -> String {
             self.0.to_string_lossy().into_owned()
         }
-        fn write(&self, name: &str, text: impl AsRef<[u8]>) {
+        pub fn write(&self, name: &str, text: impl AsRef<[u8]>) {
             fs::write(self.0.join(name), text).unwrap();
         }
-        fn read(&self, name: &str) -> String {
+        pub fn read(&self, name: &str) -> String {
             fs::read_to_string(self.0.join(name)).unwrap()
         }
         fn file(&self, name: &str) -> File {

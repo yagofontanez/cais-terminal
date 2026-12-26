@@ -1,11 +1,14 @@
 import type { PointerEvent } from "react";
 import { PreviewPanel } from "./PreviewPanel";
 import { ReviewPanel } from "./ReviewPanel";
-import { actions, type Project, useStore } from "./store";
+import { actions, currentPane, type Project, rootOf, useStore } from "./store";
 
 /** What sits next to the conversation: the changes or the site. */
 export function Side({ project }: { project: Project }) {
-  const { side, sideWidth } = useStore();
+  const state = useStore();
+  const { side, sideWidth } = state;
+  const pane = currentPane(state);
+  const root = rootOf(pane, project);
   if (!side) return null;
   const move = (e: PointerEvent<HTMLDivElement>) => {
     if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
@@ -21,7 +24,7 @@ export function Side({ project }: { project: Project }) {
         onPointerMove={move}
         onDoubleClick={() => actions.resizeSide(0.46)}
       />
-      {side === "review" ? <ReviewPanel key={project.id} project={project} /> : <PreviewPanel key={project.id} project={project} />}
+      {side === "review" ? <ReviewPanel key={root} project={project} work={pane?.work} /> : <PreviewPanel key={project.id} project={project} root={root} />}
     </div>
   );
 }

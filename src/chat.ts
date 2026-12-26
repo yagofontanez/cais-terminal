@@ -139,7 +139,7 @@ export const settle = (items: Item[]): Item[] =>
     .filter((i) => !("live" in i && i.live && !i.text))
     .map((i) => (i.kind === "tool" && !i.result && !i.stopped ? { ...i, stopped: true } : "live" in i && i.live ? { ...i, live: undefined } : i));
 
-export type ChatContext = { root: string; project: string; session?: string; titled: boolean; trusted: boolean; first?: Draft; /** Model to start new conversations with. */ model?: string };
+export type ChatContext = { root: string; /** The project's own folder. A copy of it is trusted when it is. */ home: string; project: string; session?: string; titled: boolean; trusted: boolean; first?: Draft; /** Model to start new conversations with. */ model?: string };
 export type Events = { title: (title: string | null) => void; terminal: (command: string) => void; history: () => void; model: (model: string) => void };
 
 const storage = globalThis.localStorage as Storage | undefined;
@@ -277,7 +277,7 @@ export abstract class Chat {
     try {
       if (history) await this.recall();
       if (this.disposed) return;
-      this.untrusted = !this.context.trusted && !(await invoke<boolean>("claude_trusts", { cwd }));
+      this.untrusted = !this.context.trusted && !(await invoke<boolean>("claude_trusts", { cwd: this.context.home }));
       if (this.untrusted) this.loading = false;
       if (this.disposed || this.untrusted) return this.changed();
       const { project } = this.context;

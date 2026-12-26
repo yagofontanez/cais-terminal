@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { Ask } from "./chat";
 import { chats } from "./chats";
 import { leaves, type Pane } from "./layout";
-import { actions, activity, getState, paneTitle, type Project, type State } from "./store";
+import { actions, activity, getState, paneTitle, type Project, type State, rootOf } from "./store";
 import { count, describe, hunks } from "./tools";
 
 type Entry = { type: "item"; label: string; id?: string } | { type: "menu"; label: string; items: Entry[] } | { type: "line" };
@@ -51,10 +51,10 @@ export function trayMenu(state: State, asksOf: (pane: string) => Ask[]) {
       const asks = asksOf(pane.id);
       if (!asks.length) return [open(project, pane)];
       return asks.map((ask): Entry => {
-        const read = details(ask, project.path);
+        const read = details(ask, rootOf(pane, project));
         return {
           type: "menu",
-          label: plain(short(`${project.name}: ${question(ask, project.path)}`)),
+          label: plain(short(`${project.name}: ${question(ask, rootOf(pane, project))}`)),
           items: [
             { type: "item", label: plain(short(paneTitle(pane, project, state))) },
             ...(read ?? []).map((line): Entry => ({ type: "item", label: plain(line) || " " })),

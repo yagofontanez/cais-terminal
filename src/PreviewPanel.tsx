@@ -27,7 +27,7 @@ export function address(typed: string) {
   return /^(localhost|127\.|\[|[\w-]+\.local\b)/.test(text) ? `http://${text}` : `https://${text}`;
 }
 
-export function PreviewPanel({ project }: { project: Project }) {
+export function PreviewPanel({ project, root }: { project: Project; root: string }) {
   const { overlay, sidebar, sideWidth } = useStore();
   const [servers, setServers] = useState<Server[] | null>(null);
   const [open, setOpen] = useState(shown?.project === project.id);
@@ -60,13 +60,20 @@ export function PreviewPanel({ project }: { project: Project }) {
   const alive = useRef<boolean | null>(null);
   const [stopped, setStopped] = useState(false);
   const current = page?.url || project.preview || "";
+  /** A copy can have a server of its own running. */
+  const folder = useRef(root);
+  folder.current = root;
   const latest = useRef(current);
   latest.current = current;
+  useEffect(() => {
+    alive.current = null;
+    setStopped(false);
+  }, [root]);
   useEffect(() => {
     let timer = 0;
     let gone = false;
     const look = async () => {
-      const found = await invoke<Server[]>("preview_servers", { path: project.path });
+      const found = await invoke<Server[]>("preview_servers", { path: folder.current });
       if (gone) return;
       setServers(found);
       if (shown?.project !== project.id) {

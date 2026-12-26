@@ -32,7 +32,7 @@ const configOptions = [
 ];
 const events = { title: vi.fn(), terminal: vi.fn(), history: vi.fn(), model: vi.fn() };
 async function open(context: object = {}) {
-  const chat = new OpenCodeChat("p", { root: "/r", project: "r", titled: false, trusted: true, ...context }, events);
+  const chat = new OpenCodeChat("p", { root: "/r", home: "/r", project: "r", titled: false, trusted: true, ...context }, events);
   chat.begin();
   await reply("initialize", {});
   return chat;

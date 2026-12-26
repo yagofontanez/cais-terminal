@@ -23,7 +23,7 @@ const say = (message: object) => output.onmessage(JSON.stringify(message));
 const said = () => sent.filter((m) => m.type === "user").map((m) => (typeof m.message.content === "string" ? m.message.content : m.message.content.map((c: any) => c.text).join("")));
 const draft = (text: string) => ({ text, attachments: [] });
 const open = async (id = "p") => {
-  const chat = new ClaudeChat(id, { root: "/x", project: "x", titled: true, trusted: true }, { title() {}, terminal() {}, history() {}, model() {} });
+  const chat = new ClaudeChat(id, { root: "/x", home: "/x", project: "x", titled: true, trusted: true }, { title() {}, terminal() {}, history() {}, model() {} });
   chat.begin();
   await settled();
   say({ type: "control_response", response: { subtype: "success", request_id: "initialize:1", response: { models: [], commands: [] } } });

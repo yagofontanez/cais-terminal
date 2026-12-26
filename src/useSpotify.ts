@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 export type Playback = {
   status: "playing" | "paused" | "stopped" | "closed" | "not-installed" | "permission" | "error";
@@ -8,54 +8,72 @@ export type Playback = {
   artwork: string;
   durationMs: number;
   positionMs: number;
+  /** When this was true, on the clock of performance.now(). */
+  at: number;
 };
 export type Command = "playpause" | "next" | "previous" | "open";
 
-export async function sendSpotify(command: Command) {
-  await invoke("spotify_send", { command }).catch(() => {});
-  window.dispatchEvent(new Event("spotify"));
+let state: Playback | null = null;
+const listeners = new Set<() => void>();
+let timer = 0;
+let busy = false;
+/** Something depends on knowing it even while the window is hidden. */
+let always = false;
+
+function show(next: Playback) {
+  state = next;
+  listeners.forEach((l) => l());
 }
 
-/** Asks often while music plays, rarely otherwise, and never while the window is hidden. */
-export function useSpotify() {
-  const [state, setState] = useState<Playback | null>(null);
-  useEffect(() => {
-    let timer = 0;
-    let busy = false;
-    let stopped = false;
-    const poll = async () => {
-      clearTimeout(timer);
-      if (busy || document.hidden) return;
-      busy = true;
-      const next = await invoke<Playback>("spotify_state").catch(() => null);
-      busy = false;
-      if (stopped) return;
-      if (next) setState(next);
-      timer = window.setTimeout(poll, next?.status === "playing" ? 3000 : 8000);
-    };
-    // Spotify takes a moment to publish the new track
-    const soon = () => {
-      clearTimeout(timer);
-      timer = window.setTimeout(poll, 350);
-    };
-    void poll();
-    window.addEventListener("spotify", soon);
+/** Asks often while music plays and rarely otherwise. */
+async function poll() {
+  clearTimeout(timer);
+  if (busy || !listeners.size || (document.hidden && !always)) return;
+  busy = true;
+  const asked = performance.now();
+  const next = await invoke<Omit<Playback, "at">>("spotify_state").catch(() => null);
+  busy = false;
+  // The answer is about some moment while it was being asked
+  if (next) show({ ...next, at: (asked + performance.now()) / 2 });
+  timer = window.setTimeout(poll, next?.status === "playing" || (always && next?.status !== "not-installed") ? 3000 : 8000);
+}
+
+function soon() {
+  clearTimeout(timer);
+  // Spotify takes a moment to publish the new track
+  timer = window.setTimeout(poll, 350);
+}
+
+export function watchSpotify(listener: () => void) {
+  if (!listeners.size) {
     window.addEventListener("focus", soon);
     document.addEventListener("visibilitychange", soon);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-      window.removeEventListener("spotify", soon);
-      window.removeEventListener("focus", soon);
-      document.removeEventListener("visibilitychange", soon);
-    };
-  }, []);
-
-  const send = useCallback((command: Command) => {
-    // Answer the click right away; the next poll corrects it if needed
-    if (command === "playpause")
-      setState((s) => s && { ...s, status: s.status === "playing" ? "paused" : "playing" });
-    void sendSpotify(command);
-  }, []);
-  return { state, send };
+  }
+  listeners.add(listener);
+  if (listeners.size === 1) void poll();
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size) return;
+    clearTimeout(timer);
+    window.removeEventListener("focus", soon);
+    document.removeEventListener("visibilitychange", soon);
+  };
 }
+export const playback = () => state;
+export function keepWatching(on: boolean) {
+  if (on === always) return;
+  always = on;
+  if (on) soon();
+}
+
+export function sendSpotify(command: Command) {
+  // Answer the click right away; the next poll corrects it if needed
+  if (command === "playpause" && state) show({ ...state, positionMs: positionOf(state), at: performance.now(), status: state.status === "playing" ? "paused" : "playing" });
+  void invoke("spotify_send", { command }).catch(() => {}).then(soon);
+}
+
+/** Where the song is now, not when Spotify was last asked. */
+export const positionOf = (p: Playback, now = performance.now()) =>
+  p.status === "playing" ? Math.min(p.durationMs || Infinity, p.positionMs + Math.max(0, now - p.at)) : p.positionMs;
+
+export const useSpotify = () => ({ state: useSyncExternalStore(watchSpotify, playback), send: sendSpotify });

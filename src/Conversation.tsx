@@ -8,7 +8,7 @@ import { ChevronIcon, CloseIcon, CoinIcon, EditIcon, FileIcon, SendIcon } from "
 import type { Pane } from "./layout";
 import { Code, Copy, Markdown } from "./Markdown";
 import { amount, dollars } from "./money";
-import { actions, agentOf, firstInput, getState, type Project, useStore } from "./store";
+import { actions, agentOf, firstInput, getState, type Project, useStore, rootOf } from "./store";
 import { always, count, describe, hunks } from "./tools";
 
 const isEdit = (tool: Pick<Tool, "name">) => tool.name === "Edit" || tool.name === "Write";
@@ -275,13 +275,14 @@ export function chatSearch(pane: string) {
 
 export function ChatView({ pane, project, active }: { pane: Pane; project: Project; active: boolean }) {
   const { overlay, finding, fontSize } = useStore();
+  const root = rootOf(pane, project);
   const [chat] = useState(() => {
     const first = firstInput.get(pane.id);
     firstInput.delete(pane.id);
     return chats.open(
       pane.id,
       agentOf(pane),
-      () => ({ root: project.path, project: project.name, session: pane.session, model: getState().opencodeModel, titled: !!pane.title, trusted: !!project.trusted, first }),
+      () => ({ root, home: project.path, project: project.name, session: pane.session, model: getState().opencodeModel, titled: !!pane.title, trusted: !!project.trusted, first }),
       {
         title: (title) => (title ? actions.setTitle(pane.id, title) : actions.clearTitle(pane.id)),
         terminal: (command) => actions.toggleView(pane.id, command),
@@ -376,8 +377,8 @@ export function ChatView({ pane, project, active }: { pane: Pane; project: Proje
         <div className="column" ref={content}>
           {!items.length && chat.loading && !!pane.title && <p className="blank">Abrindo a conversa</p>}
           {!items.length && !chat.loading && !chat.untrusted && chat.ended === null && <p className="blank">Conversa nova. Escreva abaixo para começar.</p>}
-          {items.map((item) => <Entry key={item.id} item={item} root={project.path} />)}
-          {asks.map((ask) => <Permission key={ask.id} chat={chat} ask={ask} root={project.path} />)}
+          {items.map((item) => <Entry key={item.id} item={item} root={root} />)}
+          {asks.map((ask) => <Permission key={ask.id} chat={chat} ask={ask} root={root} />)}
           {status}
         </div>
       </div>

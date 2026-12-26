@@ -1,6 +1,6 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { deliver, homeId } from "./deliver";
 import { createEclipse } from "./eclipse";
 import { Header } from "./Header";
@@ -10,6 +10,7 @@ import { Overlays } from "./Overlays";
 import { Panes } from "./Panes";
 import { Side } from "./Side";
 import { Sidebar } from "./Sidebar";
+import { SkyContext, useSky } from "./sky";
 import { activity, currentProject, currentTab, currentTheme, useStore } from "./store";
 import { accentOf, corona } from "./theme";
 
@@ -79,6 +80,7 @@ function Eclipse() {
   const left = state.sidebar ? SIDEBAR : 0;
   const share = state.side && project ? 1 - state.sideWidth : 1;
   const busy = doing === "working" || doing === "waiting";
+  const { moon, rain, clouds, dusk } = useContext(SkyContext);
 
   useLayoutEffect(() => void (show.current = createEclipse(canvas.current!)), []);
   useLayoutEffect(() => {
@@ -93,9 +95,12 @@ function Eclipse() {
       energy: doing === "working" ? 1 : 0,
       rest: doing === "done" ? 1 : 0,
       finished: state.finished,
+      moon,
+      // Next to text it would only be in the way, and frozen while nothing moves
+      ...(home ? { rain, clouds, dusk } : { rain: 0, clouds: 0, dusk: 0 }),
       alive: home || busy,
     });
-  }, [w, h, left, home, project?.corona, doing, theme, share, state.finished]);
+  }, [w, h, left, home, project?.corona, doing, theme, share, state.finished, moon?.angle, moon?.south, rain, clouds, dusk]);
   return <canvas className="eclipse" ref={canvas} aria-hidden />;
 }
 
@@ -106,8 +111,10 @@ export function App() {
   const accent = accentOf(corona(project?.corona ?? 0), currentTheme(state));
   const fullscreen = useFullscreen();
   useFileDrop();
+  const sky = useSky();
   useLayoutEffect(() => document.documentElement.style.setProperty("--accent", accent), [accent]);
   return (
+    <SkyContext value={sky}>
     <div className="app" data-sidebar={state.sidebar || undefined} data-fullscreen={fullscreen || undefined} style={{ "--sidebar": `${SIDEBAR}px` } as CSSProperties}>
       <Eclipse />
       {state.sidebar && <Sidebar />}
@@ -122,5 +129,6 @@ export function App() {
       </main>
       <Overlays />
     </div>
+    </SkyContext>
   );
 }

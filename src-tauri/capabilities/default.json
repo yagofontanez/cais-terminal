@@ -8,6 +8,7 @@
     "dialog:allow-open",
     "opener:allow-open-url",
     "opener:allow-default-urls",
+    { "identifier": "opener:allow-open-url", "allow": [{ "url": "x-apple.systempreferences:com.apple.preference.security*" }] },
     { "identifier": "opener:allow-reveal-item-in-dir" }
   ]
 }

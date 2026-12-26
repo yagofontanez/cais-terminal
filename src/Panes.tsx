@@ -2,7 +2,7 @@ import { type CSSProperties, type PointerEvent, useEffect, useLayoutEffect, useR
 import { ChatView, chatSearch } from "./Conversation";
 import { CloseIcon } from "./icons";
 import { isChat, type Pane, place, type Rect, type Split } from "./layout";
-import { actions, currentTheme, firstInput, getState, type Project, type Tab, useStore } from "./store";
+import { actions, currentTheme, firstInput, getState, type Project, rootOf, type Tab, useStore } from "./store";
 import { terminals } from "./term";
 
 const box = (r: Rect): CSSProperties => ({
@@ -14,7 +14,7 @@ function TerminalView({ pane, project }: { pane: Pane; project: Project }) {
   useLayoutEffect(() => {
     const session = terminals.open(
       pane,
-      { root: project.path, project: project.name, corona: project.corona, fontSize: getState().fontSize, theme: currentTheme(), first: firstInput.get(pane.id)?.text },
+      { root: rootOf(pane, project), project: project.name, corona: project.corona, fontSize: getState().fontSize, theme: currentTheme(), first: firstInput.get(pane.id)?.text },
       (title) => actions.setTitle(pane.id, title),
     );
     firstInput.delete(pane.id);

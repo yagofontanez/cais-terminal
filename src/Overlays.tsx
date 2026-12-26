@@ -1,13 +1,17 @@
 import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AmbientContent } from "./Ambient";
+import { DeploysContent } from "./DeploysDialog";
 import { ago, useHistory } from "./Home";
-import { AgentIcon, BranchIcon, ClaudeIcon, CoinIcon, FolderIcon, GlobeIcon, HistoryIcon, MusicIcon, ShellIcon, SplitIcon, ThemeIcon } from "./icons";
+import { AgentIcon, AmbientIcon, BranchIcon, ClaudeIcon, CoinIcon, DeployIcon, FolderIcon, GlobeIcon, HistoryIcon, MusicIcon, ShellIcon, SplitIcon, ThemeIcon } from "./icons";
 import { score } from "./search";
+import { play, SOUNDS, soundPlaying, stop } from "./sounds";
 import { actions, currentProject, getState, type Overlay, type Project, useStore } from "./store";
 import { Moon } from "./Sidebar";
 import { accentOf, corona, CORONAS, resolveTheme, type Theme, THEMES } from "./theme";
 import { UsageContent } from "./UsageDialog";
+import { useKnown } from "./deploys";
 import { sendSpotify } from "./useSpotify";
 
 const close = () => actions.overlay(null);
@@ -104,7 +108,8 @@ function Picker({ label, placeholder, items, empty }: { label: string; placehold
 type Candidate = { path: string; name: string; modified: number };
 
 function Palette() {
-  const { projects, activeProject } = useStore();
+  const { projects, activeProject, ambient } = useStore();
+  const vercel = !!useKnown(projects.find((p) => p.id === activeProject) ?? null)?.list?.length;
   const [folders, setFolders] = useState<Candidate[]>([]);
   useEffect(() => {
     void invoke<Candidate[]>("list_candidates", { known: getState().projects.map((p) => p.path) }).then(setFolders);
@@ -122,12 +127,21 @@ function Palette() {
           { key: "review", label: "Revisar mudanças e fazer commit", hint: "⌘G", icon: <BranchIcon />, run: () => actions.side("review") },
           { key: "preview", label: "Prévia do site", hint: "⌘E", icon: <GlobeIcon />, run: () => actions.side("preview") },
           { key: "usage", label: "Uso e custo", hint: "⌘U", icon: <CoinIcon />, run: () => actions.overlay({ type: "usage" }) },
+          ...(vercel ? [{ key: "deploys", label: "Deploys na Vercel", icon: <DeployIcon />, run: () => actions.overlay({ type: "deploys" }) }] : []),
           { key: "view", label: "Alternar entre a conversa e o terminal do Claude ou opencode", icon: <ClaudeIcon />, run: () => actions.toggleView() },
           { key: "play", label: "Spotify: tocar ou pausar", icon: <MusicIcon />, run: () => void sendSpotify("playpause") },
           { key: "skip", label: "Spotify: próxima faixa", icon: <MusicIcon />, run: () => void sendSpotify("next") },
         ].map((c) => ({ ...c, group: "Ações" }))
       : [];
     commands.push({ key: "appearance", group: "Ações", label: "Aparência: tema e cor do projeto", hint: "⌘,", icon: <ThemeIcon />, run: () => actions.overlay({ type: "appearance" }) });
+    commands.push({ key: "ambient", group: "Ações", label: "Ambiente: sons, letra, céu e agenda", icon: <AmbientIcon />, run: () => actions.overlay({ type: "ambient" }) });
+    const sound = soundPlaying();
+    for (const [id, name] of SOUNDS)
+      commands.push(
+        id === sound
+          ? { key: id, group: "Ações", label: `Som de fundo: parar ${name.toLowerCase()}`, icon: <AmbientIcon />, run: stop }
+          : { key: id, group: "Ações", label: `Som de fundo: ${name.toLowerCase()}`, icon: <AmbientIcon />, run: () => (actions.setAmbient({ sound: id }), void play(id, ambient.volume)) },
+      );
     return [
       ...projects
         .filter((p) => p.id !== activeProject)
@@ -144,7 +158,7 @@ function Palette() {
         .map((f) => ({ key: f.path, group: "Pastas no computador", label: f.name, hint: ago(f.modified), icon: <FolderIcon />, run: () => actions.addProject(f.path) })),
       { key: "pick", group: "Pastas no computador", label: "Escolher outra pasta", hint: "⌘O", icon: <FolderIcon />, run: () => void actions.pickFolder() },
     ];
-  }, [projects, activeProject, folders]);
+  }, [projects, activeProject, folders, vercel, ambient.volume]);
   return <Picker label="Projetos e ações" placeholder="Buscar projeto ou ação" items={items} empty="" />;
 }
 
@@ -209,6 +223,19 @@ const Usage = () => (
   </Modal>
 );
 
+const Ambient = () => (
+  <Modal className="appearance ambient" label="Ambiente">
+    <h1>Ambiente</h1>
+    <AmbientContent />
+  </Modal>
+);
+
+const Deploys = () => (
+  <Modal className="deploys" label="Deploys na Vercel">
+    <DeploysContent />
+  </Modal>
+);
+
 function ProjectMenu({ id, x, y }: { id: string; x: number; y: number }) {
   const project = useStore().projects.find((p) => p.id === id);
   const [name, setName] = useState(project?.name ?? "");
@@ -237,7 +264,7 @@ function Confirm({ overlay }: { overlay: Extract<Overlay, { type: "confirm" }> }
       <h1>{overlay.title}</h1>
       <p>{overlay.body}</p>
       <div>
-        <button onClick={close}>Cancelar</button>
+        {!overlay.notice && <button onClick={close}>Cancelar</button>}
         <button
           autoFocus
           className="primary"
@@ -261,6 +288,8 @@ export function Overlays() {
     case "appearance": return <Appearance />;
     case "menu": return <ProjectMenu id={overlay.project} x={overlay.x} y={overlay.y} />;
     case "usage": return <Usage />;
+    case "ambient": return <Ambient />;
+    case "deploys": return <Deploys />;
     case "confirm": return <Confirm overlay={overlay} />;
     default: return null;
   }

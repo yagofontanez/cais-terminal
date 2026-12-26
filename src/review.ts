@@ -28,3 +28,13 @@ export const tally = (list: Piece[]) => {
   const of = (sign: string) => list.reduce((n, p) => n + (p.hunk?.lines.filter((l) => l[0] === sign).length ?? 0), 0);
   return { added: of("+"), removed: of("-") };
 };
+
+/** What a copy has that the project does not. */
+export type Joining = {
+  /** The branch the project is on; null when it is on none. */
+  target: string | null;
+  commits: number;
+  files: Changed[];
+  /** Files that cannot be joined without someone choosing. */
+  conflicts: string[];
+};

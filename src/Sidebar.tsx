@@ -1,7 +1,8 @@
 import type { CSSProperties } from "react";
-import { AgentIcon, CloseIcon, PlusIcon, SearchIcon, ShellIcon, SidebarIcon, ThemeIcon } from "./icons";
+import { AgentIcon, AmbientIcon, CloseIcon, CopiesIcon, PlusIcon, SearchIcon, ShellIcon, SidebarIcon, ThemeIcon } from "./icons";
 import { leaves } from "./layout";
 import { Player } from "./Player";
+import { useSound } from "./sounds";
 import { actions, activity, type Activity, type Project, currentTheme, paneTitle, useStore } from "./store";
 import { accentOf, corona } from "./theme";
 
@@ -46,6 +47,7 @@ function Group({ project, index }: { project: Project; index: number }) {
             <button className="row-main" title={title} aria-current={(current && tab.id === project.activeTab) || undefined} onClick={() => actions.selectTab(tab.id)}>
               {pane.kind === "claude" ? <AgentIcon of={pane.agent} /> : <ShellIcon />}
               <span className="label">{title}</span>
+              {pane.work && <span className="copy-mark" role="img" aria-label="Numa cópia separada" title="Numa cópia separada"><CopiesIcon /></span>}
               {panes.length > 1 && <small>{panes.length}</small>}
               <Signal of={doing} />
             </button>
@@ -59,11 +61,13 @@ function Group({ project, index }: { project: Project; index: number }) {
 
 export function Sidebar() {
   const { projects } = useStore();
+  const sound = useSound();
   return (
     <aside>
       <div className="top" data-tauri-drag-region>
         <button className="tool" aria-label="Esconder lateral" title="Esconder lateral (⌘B)" onClick={actions.toggleSidebar}><SidebarIcon /></button>
         <button className="tool" aria-label="Aparência" title="Aparência (⌘,)" onClick={() => actions.overlay({ type: "appearance" })}><ThemeIcon /></button>
+        <button className="tool" aria-label="Ambiente" aria-pressed={!!sound} title="Ambiente: sons, letra, céu e agenda" onClick={() => actions.overlay({ type: "ambient" })}><AmbientIcon /></button>
       </div>
       <button className="search" onClick={() => actions.overlay({ type: "palette" })}><SearchIcon /> Buscar projeto ou ação <kbd>⌘P</kbd></button>
       <nav aria-label="Projetos">

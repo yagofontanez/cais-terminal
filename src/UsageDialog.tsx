@@ -28,7 +28,7 @@ export function UsageContent() {
           const chat = chats.get(pane.id);
           return chat?.agent === "claude" && chat.session ? [{ id: chat.session, title: paneTitle(pane, p, state), usage: chat.usage }] : [];
         });
-        const list = withOpen(await invoke<Spent[]>("usage", { path }), open);
+        const list = withOpen((await Promise.all([path, ...(p.tasks ?? []).map((t) => t.path)].map((path) => invoke<Spent[]>("usage", { path })))).flat(), open);
         if (gone) return;
         setAll((a) => ({ ...a, [id]: list }));
       }

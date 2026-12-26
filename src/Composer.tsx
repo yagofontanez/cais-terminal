@@ -11,6 +11,13 @@ export const refill = new Map<string, (draft: Draft) => void>();
 const drafts = new Map<string, Draft>();
 const EMPTY: Draft = { text: "", attachments: [] };
 
+/** For a message that could not be sent, whether its field is on screen or not. */
+export function giveBack(id: string, draft: Draft) {
+  const put = refill.get(id);
+  if (put) put(draft);
+  else drafts.set(id, draft);
+}
+
 export function Files({ list, remove }: { list: Attachment[]; remove?: (id: string) => void }) {
   return (
     <ul className="files">
@@ -39,10 +46,12 @@ type Props = {
   onShell?: (shell: boolean) => void;
   /** Shows a stop button in place of send while there is nothing written. */
   onStop?: () => void;
+  /** Nothing can be sent for a moment. */
+  busy?: boolean;
   children?: ReactNode;
 };
 
-export function Composer({ id, active, shell = false, placeholder, label, sendLabel, commands, onSend, onShell, onStop, children }: Props) {
+export function Composer({ id, active, shell = false, placeholder, label, sendLabel, commands, onSend, onShell, onStop, busy = false, children }: Props) {
   const [draft, setDraft] = useState<Draft>(() => drafts.get(id) ?? EMPTY);
   const { text, attachments } = draft;
   const [reading, setReading] = useState(0);
@@ -87,7 +96,7 @@ export function Composer({ id, active, shell = false, placeholder, label, sendLa
   }, [id, shell]);
 
   const send = (message = text, now = false) => {
-    if (reading) return;
+    if (reading || busy) return;
     // Sending can take this field off the screen before the state below is kept
     drafts.delete(id);
     onSend({ text: message.trim(), attachments: shell ? [] : attachments }, now);
@@ -191,7 +200,7 @@ export function Composer({ id, active, shell = false, placeholder, label, sendLa
           {onStop && empty ? (
             <button type="button" className="send" aria-label="Parar" title="Parar (Esc)" onClick={onStop}><StopIcon /></button>
           ) : (
-            <button className="send" aria-label={sendLabel} disabled={!!reading}><SendIcon /></button>
+            <button className="send" aria-label={sendLabel} disabled={!!reading || busy}><SendIcon /></button>
           )}
         </div>
       </form>

@@ -1,3 +1,5 @@
+/** A copy of the project on a branch of its own; see work.rs. */
+export type Work = { path: string; branch: string };
 export type Pane = {
   type: "pane";
   id: string;
@@ -10,6 +12,8 @@ export type Pane = {
   cwd?: string;
   /** Conversations are drawn by Cais, unless the agent's own interface was asked for. */
   view?: "terminal";
+  /** Set when it runs in a copy instead of in the project's folder. */
+  work?: Work;
 };
 export const isChat = (pane: Pane) => pane.kind === "claude" && pane.view !== "terminal";
 export type Split = { type: "split"; id: string; dir: "row" | "col"; ratio: number; a: Node; b: Node };

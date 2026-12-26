@@ -21,9 +21,10 @@ fn projects_dir() -> PathBuf {
     config_dir().join("projects")
 }
 
-/// Claude Code names each transcript folder after the working directory.
+/// Claude Code names each transcript folder after the working directory, with symlinks resolved.
 fn encode(path: &str) -> String {
-    path.chars()
+    let real = fs::canonicalize(path).map_or_else(|_| path.to_string(), |p| p.to_string_lossy().into_owned());
+    real.chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect()
 }
@@ -258,6 +259,18 @@ fn title(head: &str, tail: &str) -> Option<String> {
         .or_else(|| tail.lines().filter_map(parse).find_map(|e| user_text(&e)))
 }
 
+/// A conversation belongs to the folder it happened in. This gives a copy of it to another one.
+pub fn adopt(from: &str, to: &str, session: &str) {
+    if session.is_empty() || !session.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return;
+    }
+    let target = transcript_path(to, session);
+    if let Some(folder) = target.parent().filter(|_| !target.exists()) {
+        let _ = fs::create_dir_all(folder);
+        let _ = fs::copy(transcript_path(from, session), &target);
+    }
+}
+
 /// Transcripts of a folder and when they last changed, the newest first.
 pub fn transcripts(path: &str) -> Vec<(u64, PathBuf)> {
     let mut files: Vec<(u64, PathBuf)> = fs::read_dir(projects_dir().join(encode(path)))
@@ -297,6 +310,7 @@ mod tests {
     #[test]
     fn encodes_like_claude() {
         assert_eq!(encode("/Users/a/meu_app.com"), "-Users-a-meu-app-com");
+        assert_eq!(encode("/tmp"), "-private-tmp");
     }
 
     #[test]

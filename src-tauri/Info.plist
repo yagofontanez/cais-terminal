@@ -4,6 +4,10 @@
 <dict>
   <key>NSAppleEventsUsageDescription</key>
   <string>O Cais usa isto para mostrar e controlar a música do Spotify.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>O Cais usa isto para mostrar sua próxima reunião no topo da janela. Nada sai do seu Mac.</string>
+  <key>NSCalendarsUsageDescription</key>
+  <string>O Cais usa isto para mostrar sua próxima reunião no topo da janela. Nada sai do seu Mac.</string>
   <key>NSAppTransportSecurity</key>
   <dict>
     <key>NSAllowsLocalNetworking</key>
