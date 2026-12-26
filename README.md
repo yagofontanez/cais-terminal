@@ -59,6 +59,7 @@ that swaps it in and reopens. If you move the repository, install by hand once.
 | ⌃Tab | Next tab |
 | ⌘W | Close |
 | ⌘F, ⌘K | Find, clear |
+| ⌘↑, ⌘↓ | Previous, next command in the terminal |
 | ⌘, | Appearance: theme and project color |
 | ⌘B | Show or hide the sidebar |
 | ⌘+, ⌘-, ⌘0 | Text size |
@@ -91,6 +92,11 @@ Cais never changes your Claude settings, and asks before running Claude in a fol
 opencode tabs run `opencode acp`, which speaks the [Agent Client Protocol](https://agentclientprotocol.com). Models, agents
 and permissions come from your opencode configuration; by default opencode edits files and runs commands without asking.
 In its own terminal interface, opencode does not report whether it is working or waiting.
+
+In zsh terminals, each command is drawn as a block with its result, how long it took and buttons to copy the output or type
+the command again. Cais loads `src-tauri/shell/zshenv`, which runs your own configuration and then marks where commands begin
+and end; no file of yours is changed. Your prompt stays on the line being typed and shrinks to `❯` once the command runs.
+Cais also sets softer colors for `eza`, unless `EZA_COLORS` is already set.
 
 Accepting a change in the review panel stages it in git, so it is the same as `git add -p`. With nothing accepted, the commit
 takes everything. Commits made in the panel have you as the only author: `Co-authored-by` lines are removed. What you

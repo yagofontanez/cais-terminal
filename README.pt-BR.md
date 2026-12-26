@@ -42,6 +42,7 @@ Depois do build, arraste o `Cais.app` para Aplicativos.
 | ⌃Tab | Próxima aba |
 | ⌘W | Fechar |
 | ⌘F, ⌘K | Buscar, limpar |
+| ⌘↑, ⌘↓ | Comando anterior, próximo comando no terminal |
 | ⌘, | Aparência: tema e cor do projeto |
 | ⌘B | Mostrar ou esconder a lateral |
 | ⌘+, ⌘-, ⌘0 | Tamanho da letra |
@@ -55,6 +56,13 @@ retomado com `--resume` quando o app reabre. O estado (trabalhando, esperando, t
 por `--settings`: eles somam às suas configurações e não alteram nada em `~/.claude`.
 
 Projetos e abas ficam em `~/Library/Application Support/dev.cais.terminal/state.json`.
+
+## Terminal
+
+No zsh, cada comando vira um bloco com o resultado, o tempo que levou e botões para copiar a saída ou digitar o comando de novo.
+O Cais carrega `src-tauri/shell/zshenv`, que roda a sua configuração e depois marca onde cada comando começa e termina;
+nenhum arquivo seu é alterado. O seu prompt fica na linha em que você digita e vira só `❯` depois que o comando roda.
+O Cais também usa cores mais suaves no `eza`, a não ser que `EZA_COLORS` já esteja definida.
 
 ## opencode
 
