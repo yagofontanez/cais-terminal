@@ -36,7 +36,7 @@ Depois do build, arraste o `Cais.app` para Aplicativos.
 | ⌘E | Prévia do site |
 | ⌘U | Uso e custo |
 | ⌘↵ | Enviar agora, sem esperar na fila, enquanto o agente trabalha |
-| Segurar ⌥ direita | Ditar a mensagem; Esc cancela |
+| Segurar ⌥ direita | Ditar a mensagem ou responder ao rádio; Esc cancela |
 | ⌘L | Música: playlists, faixas e volume |
 | ⌘T | Novo terminal |
 | ⌘D, ⇧⌘D | Dividir para a direita, para baixo |
@@ -118,6 +118,24 @@ para o agente. O Cais usa a [CLI da Vercel](https://vercel.com/docs/cli) já con
 `⌘E` encontra os servidores iniciados dentro da pasta do projeto e abre a página ao lado da conversa. Capturar anexa uma imagem
 da página à mensagem. A página roda separada, sem acesso ao Cais.
 
+**Apontar** deixa você clicar num elemento do site e dizer o que mudar. O agente recebe o elemento, a imagem com ele marcado e,
+quando dá para descobrir, o arquivo: o Cais lê o que React, Vue, Svelte e Astro deixam na página em desenvolvimento.
+
+## Céu dos agentes
+
+Na tela inicial, cada conversa aberta orbita a Lua na cor do projeto: brilha enquanto trabalha, pulsa quando espera você e vira
+estrela cadente quando termina. As conversas do histórico, até 150 de cada agente, são estrelas fixas, e cada projeto forma a sua
+constelação. Clique num corpo ou numa estrela para abrir a conversa.
+
+## Rádio dos agentes
+
+Ligue em **Ambiente**. Quando uma conversa que você não está vendo termina ou espera você, a música abaixa e uma voz avisa.
+Segure a `⌥` direita para responder. A mensagem é lida de volta antes de ir; `⌥` de novo troca, Esc cancela.
+
+Por voz, só dá para permitir comandos curtos e sem perigo e edições em arquivos do projeto, com um "sim" ou "pode" claro.
+No resto, o rádio pede que você olhe a tela. Ele fica quieto enquanto o microfone está em uso, como numa chamada. A voz e o
+reconhecimento são do macOS: nenhum áudio sai do Mac.
+
 ## Barra de menus
 
 O ícone na barra de menus do Mac mostra quem está trabalhando ou esperando. Dá para permitir ou recusar um pedido por ali;
@@ -195,6 +213,9 @@ sai do disco quando terminam.
 - `src-tauri/src/web.rs`, `src/sky.ts`, `src/lyrics.ts` e `src/Verse.tsx`: clima, Lua e letra
 - `src/sounds.ts` e `src/Ambient.tsx`: sons e janela Ambiente
 - `src-tauri/src/preview.rs` e `src/PreviewPanel.tsx`: prévia do site
+- `src-tauri/src/point.js` e `src/point.ts`: apontar um elemento do site
+- `src/stars.ts` e `src/Heavens.tsx`: conversas em órbita e constelações
+- `src-tauri/src/radio.rs`, `src/onair.ts`, `src/spoken.ts` e `src/RadioBar.tsx`: rádio dos agentes
 - `src-tauri/src/tray.rs` e `src/tray.ts`: barra de menus
 - `src-tauri/src/usage.rs` e `src/UsageDialog.tsx`: uso e custo
 - `src-tauri/src/spotify.rs`, `src/useSpotify.ts` e `src/MusicDialog.tsx`: Spotify e janela de música

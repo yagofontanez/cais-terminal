@@ -13,6 +13,9 @@ A macOS terminal for working on many projects in one window, with Claude Code an
 - Attach images, PDFs and other files: drag them in, paste them or use the clip button
 - Review what changed, accept or discard each part, then commit and push without leaving the app
 - See your local site next to the conversation and send a picture of it to the agent
+- Point at something on that site and say what to change: the agent gets the element, a picture and, when it can be found, the file
+- Open conversations orbit the Moon, and each finished one leaves a star: every project draws its own constellation
+- The agents' radio: a voice says who finished or needs you, and you answer by voice without looking
 - Hold the right ⌥ key and speak: your words become the message, recognized on your Mac
 - Line up the next messages while the agent works
 - Let several agents work at once, each in its own copy of the project, then review and join or discard each copy
@@ -61,7 +64,7 @@ that swaps it in and reopens. If you move the repository, install by hand once.
 | ⌘E | Site preview |
 | ⌘U | Usage and cost |
 | ⌘↵ | Send now instead of queuing, while the agent works |
-| Hold right ⌥ | Dictate the message; Esc cancels |
+| Hold right ⌥ | Dictate the message, or answer the radio; Esc cancels |
 | ⌘L | Music: playlists, songs and volume |
 | ⌘T | New terminal |
 | ⌘D, ⇧⌘D | Split right, down |
@@ -122,7 +125,10 @@ Deployments are read with the [Vercel CLI](https://vercel.com/docs/cli) you are 
 `vercel link`. Cais only reads them.
 
 The preview finds servers started from inside the project's folder. The page runs in a web view of its own, with no access
-to Cais.
+to Cais. When you point at an element, Cais reads it from the page, and looks for its source file in what React, Vue, Svelte and
+Astro leave there in development. Without that, the agent gets the element and the picture.
+
+The stars are the project's conversation history, up to 150 from each agent. Click one to open it again.
 
 Costs come from the agents' own counts, at the API's list prices. With a subscription they are an estimate, not a charge.
 
@@ -134,6 +140,10 @@ and up to 100 songs come from the public page of each link. Private playlists ge
 
 Dictation uses the speech recognition built into macOS, in Brazilian Portuguese and only on your Mac: no audio is sent
 anywhere. macOS asks for the Microphone and Speech Recognition permissions the first time.
+
+The radio speaks with the voice of macOS and listens like dictation, all on your Mac. It is off until you turn it on in Ambiente,
+stays silent while the microphone is in use, and lowers Spotify while it talks. Only short commands without danger and edits to
+project files can be allowed by voice, with a clear yes; for the rest it asks you to look. Your message is read back before it is sent.
 
 With the eclipse following the music, Cais listens to the sound of the Spotify app and nothing else, only while the start
 screen is visible and music is playing. The sound becomes two numbers, beat and loudness, and is never recorded. It needs
@@ -154,6 +164,9 @@ calculated. Lyrics and weather use the internet, only once you turn them on: lyr
 | `src-tauri/src/work.rs` | Copies of the project: create, join, discard |
 | `src-tauri/src/vercel.rs`, `src/deploys.ts`, `src/DeploysDialog.tsx` | Vercel deployments |
 | `src-tauri/src/preview.rs`, `src/PreviewPanel.tsx` | Site preview |
+| `src-tauri/src/point.js`, `src/point.ts` | Pointing at an element of the site |
+| `src/stars.ts`, `src/Heavens.tsx` | Conversations in orbit and constellations |
+| `src-tauri/src/radio.rs`, `src/onair.ts`, `src/spoken.ts`, `src/RadioBar.tsx` | The agents' radio |
 | `src-tauri/src/tray.rs`, `src/tray.ts` | Menu bar |
 | `src-tauri/src/usage.rs`, `src/UsageDialog.tsx` | Usage and cost |
 | `src-tauri/src/spotify.rs`, `src/useSpotify.ts`, `src/MusicDialog.tsx` | Spotify and the music window |
