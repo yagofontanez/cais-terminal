@@ -75,5 +75,5 @@ export function pasted(text: string): { text: string; output: boolean }[] {
     if (last && (last.output === output || !piece.trim())) last.text += piece;
     else if (piece.trim()) parts.push({ text: piece, output });
   }
-  return parts.map((p) => ({ ...p, text: p.output ? p.text.replace(/^\n+|\s+$/g, "") : p.text.trim() }));
+  return parts.map((p) => ({ ...p, text: p.output ? p.text.replace(/^\n+|\s+$/g, "") : p.text.replace(/^(\s*\n)+|\s+$/g, "") }));
 }

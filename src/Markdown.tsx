@@ -117,8 +117,10 @@ function Piece({ token }: { token: Token }): ReactNode {
   }
 }
 
-/** People write C:\_x and mean the backslash. */
-const typed = new Marked({ tokenizer: { escape: () => undefined } });
+/** People write C:\_x and __init__ and mean each character, and an address in brackets is not a footnote to hide. */
+const typed = new Marked({
+  tokenizer: { escape: () => undefined, def: () => undefined, emStrong: (src) => (src.startsWith("_") ? undefined : false) },
+});
 
 export const Markdown = memo(function Markdown({ text, said }: { text: string; said?: boolean }) {
   const tokens = useMemo(() => (said ? typed : marked).lexer(text), [text, said]);
