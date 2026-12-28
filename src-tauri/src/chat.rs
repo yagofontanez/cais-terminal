@@ -186,13 +186,14 @@ pub fn chat_open(chats: State<'_, Chats>, req: OpenRequest, output: Channel<Stri
         system::agent("opencode", &["acp"])
     } else {
         let flag = if claude::can_resume(&req.cwd, &session) { "--resume" } else { "--session-id" };
-        system::agent(
-            "claude",
-            &[
-                "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-                "--include-partial-messages", "--permission-prompt-tool", "stdio", flag, &session,
-            ],
-        )
+        let mut args = vec![
+            "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+            "--include-partial-messages", "--permission-prompt-tool", "stdio", flag, &session,
+        ];
+        if claude::uses_chrome() {
+            args.push("--chrome");
+        }
+        system::agent("claude", &args)
     };
     cmd.current_dir(&req.cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     for key in claude::LEAKED_ENV {

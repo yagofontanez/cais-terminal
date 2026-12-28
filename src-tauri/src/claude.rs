@@ -35,15 +35,19 @@ pub fn transcript_path(cwd: &str, session: &str) -> PathBuf {
 /// A folder inside a trusted one is trusted, as in Claude itself. It writes C:/a even on Windows.
 #[tauri::command(async)]
 pub fn claude_trusts(cwd: String) -> bool {
-    let file = match std::env::var_os("CLAUDE_CONFIG_DIR") {
-        Some(dir) => PathBuf::from(dir),
-        None => system::home(),
-    }
-    .join(".claude.json");
-    fs::read(file)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .is_some_and(|config| trusts(&config, &cwd))
+    trusts(&own_config(), &cwd)
+}
+
+/// What Claude remembers between conversations. Null when there is nothing to read.
+fn own_config() -> Value {
+    let dir = std::env::var_os("CLAUDE_CONFIG_DIR").map_or_else(system::home, PathBuf::from);
+    fs::read(dir.join(".claude.json")).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+}
+
+/// Claude in Chrome turned on for every conversation, in `/chrome`. Without a terminal Claude skips
+/// that choice too, and only takes it from `--chrome`.
+pub fn uses_chrome() -> bool {
+    own_config()["claudeInChromeDefaultEnabled"] == true
 }
 
 fn trusts(config: &Value, cwd: &str) -> bool {
