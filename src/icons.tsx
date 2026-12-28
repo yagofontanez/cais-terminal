@@ -19,6 +19,9 @@ export const SidebarIcon = () => <Icon><rect x="2" y="3" width="12" height="10" 
 export const BranchIcon = () => <Icon><circle cx="4.500" cy="4" r="1.500" /><circle cx="4.500" cy="12" r="1.500" /><circle cx="11.500" cy="5" r="1.500" /><path d="M4.500 5.500v5M11.500 6.500c0 2.500-3 2.500-7 3" /></Icon>;
 export const SendIcon = () => <Icon><path d="M8 13V3.500M4 7.250 8 3.250l4 4" /></Icon>;
 export const MusicIcon = () => <Icon><path d="M6 12V3.750l7-1.250v8" /><circle cx="4.250" cy="12" r="1.750" /><circle cx="11.250" cy="10.500" r="1.750" /></Icon>;
+export const ShuffleIcon = () => <Icon><path d="M2 4.500h2.250l5.500 7H13.500M2 11.500h2.250l1.600-2M8.200 6.500l1.550-2H13.500M11.750 2.750l1.750 1.750-1.750 1.750M11.750 9.750l1.750 1.750-1.750 1.750" /></Icon>;
+export const RepeatIcon = () => <Icon><path d="M2.500 7.500V6.500a2 2 0 0 1 2-2h9M11.750 2.750l1.750 1.750-1.750 1.750M13.500 8.500v1a2 2 0 0 1-2 2h-9M4.250 13.250 2.500 11.500l1.750-1.750" /></Icon>;
+export const VolumeIcon = () => <Icon><path d="M2.500 6.250v3.500h2.250L8 12.500v-9L4.750 6.250zM10.500 6a2.900 2.900 0 0 1 0 4M12.250 4.250a5.300 5.300 0 0 1 0 7.500" /></Icon>;
 export const PlayIcon = () => <Icon><path fill="currentColor" d="M5.500 3.500v9l7-4.500z" /></Icon>;
 export const PauseIcon = () => <Icon><path strokeWidth="2.250" d="M5.750 4v8M10.250 4v8" /></Icon>;
 export const NextIcon = () => <Icon><path fill="currentColor" d="M4 4v8l6-4z" /><path d="M12 4v8" /></Icon>;

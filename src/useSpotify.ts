@@ -8,10 +8,15 @@ export type Playback = {
   artwork: string;
   durationMs: number;
   positionMs: number;
+  uri: string;
+  /** From 0 to 100. */
+  volume: number;
+  shuffling: boolean;
+  repeating: boolean;
   /** When this was true, on the clock of performance.now(). */
   at: number;
 };
-export type Command = "playpause" | "next" | "previous" | "open";
+export type Command = "playpause" | "next" | "previous" | "open" | "volume" | "seek" | "shuffle" | "repeat";
 
 let state: Playback | null = null;
 const listeners = new Set<() => void>();
@@ -66,11 +71,25 @@ export function keepWatching(on: boolean) {
   if (on) soon();
 }
 
-export function sendSpotify(command: Command) {
+/** What each command changes, shown before Spotify confirms it. */
+const after = (s: Playback, command: Command, value: number): Partial<Playback> | null => {
+  if (command === "volume") return { volume: value };
+  if (command === "shuffle") return { shuffling: !!value };
+  if (command === "repeat") return { repeating: !!value };
+  if (command === "seek") return { positionMs: value, at: performance.now() };
+  if (command === "playpause") return { positionMs: positionOf(s), at: performance.now(), status: s.status === "playing" ? "paused" : "playing" };
+  return null;
+};
+
+export function sendSpotify(command: Command, value = 0) {
   // Answer the click right away; the next poll corrects it if needed
-  if (command === "playpause" && state) show({ ...state, positionMs: positionOf(state), at: performance.now(), status: state.status === "playing" ? "paused" : "playing" });
-  void invoke("spotify_send", { command }).catch(() => {}).then(soon);
+  const change = state && after(state, command, value);
+  if (change) show({ ...state!, ...change });
+  void invoke("spotify_send", { command, value }).catch(() => {}).then(soon);
 }
+
+/** A playlist, or a song inside one. Rejects with a sentence for the user. */
+export const playSpotify = (uri: string, context?: string) => invoke<void>("spotify_play", { uri, context }).finally(soon);
 
 /** Where the song is now, not when Spotify was last asked. */
 export const positionOf = (p: Playback, now = performance.now()) =>

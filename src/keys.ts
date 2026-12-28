@@ -39,6 +39,7 @@ function handle(e: KeyboardEvent): boolean {
     g: () => actions.side("review"),
     e: () => actions.side("preview"),
     u: () => actions.overlay({ type: "usage" }),
+    l: () => actions.overlay({ type: "music" }),
     j: () => actions.nextAttention(),
     b: () => actions.toggleSidebar(),
     f: () => currentTab() && actions.find(true),

@@ -12,6 +12,7 @@ import { Moon } from "./Sidebar";
 import { accentOf, corona, CORONAS, resolveTheme, type Theme, THEMES } from "./theme";
 import { UsageContent } from "./UsageDialog";
 import { useKnown } from "./deploys";
+import { MusicContent, start } from "./MusicDialog";
 import { sendSpotify } from "./useSpotify";
 
 const close = () => actions.overlay(null);
@@ -108,7 +109,7 @@ function Picker({ label, placeholder, items, empty }: { label: string; placehold
 type Candidate = { path: string; name: string; modified: number };
 
 function Palette() {
-  const { projects, activeProject, ambient } = useStore();
+  const { projects, activeProject, ambient, music } = useStore();
   const vercel = !!useKnown(projects.find((p) => p.id === activeProject) ?? null)?.list?.length;
   const [folders, setFolders] = useState<Candidate[]>([]);
   useEffect(() => {
@@ -135,6 +136,8 @@ function Palette() {
       : [];
     commands.push({ key: "appearance", group: "Ações", label: "Aparência: tema e cor do projeto", hint: "⌘,", icon: <ThemeIcon />, run: () => actions.overlay({ type: "appearance" }) });
     commands.push({ key: "ambient", group: "Ações", label: "Ambiente: sons, letra, céu e agenda", icon: <AmbientIcon />, run: () => actions.overlay({ type: "ambient" }) });
+    commands.push({ key: "music", group: "Ações", label: "Música: playlists, faixas e volume", hint: "⌘L", icon: <MusicIcon />, run: () => actions.overlay({ type: "music" }) });
+    for (const m of music) commands.push({ key: m.uri, group: "Ações", label: `Tocar ${m.name}`, icon: <MusicIcon />, run: () => void start(m.uri) });
     const sound = soundPlaying();
     for (const [id, name] of SOUNDS)
       commands.push(
@@ -158,7 +161,7 @@ function Palette() {
         .map((f) => ({ key: f.path, group: "Pastas no computador", label: f.name, hint: ago(f.modified), icon: <FolderIcon />, run: () => actions.addProject(f.path) })),
       { key: "pick", group: "Pastas no computador", label: "Escolher outra pasta", hint: "⌘O", icon: <FolderIcon />, run: () => void actions.pickFolder() },
     ];
-  }, [projects, activeProject, folders, vercel, ambient.volume]);
+  }, [projects, activeProject, folders, vercel, ambient.volume, music]);
   return <Picker label="Projetos e ações" placeholder="Buscar projeto ou ação" items={items} empty="" />;
 }
 
@@ -230,6 +233,12 @@ const Ambient = () => (
   </Modal>
 );
 
+const Music = () => (
+  <Modal className="appearance music" label="Música">
+    <MusicContent />
+  </Modal>
+);
+
 const Deploys = () => (
   <Modal className="deploys" label="Deploys na Vercel">
     <DeploysContent />
@@ -289,6 +298,7 @@ export function Overlays() {
     case "menu": return <ProjectMenu id={overlay.project} x={overlay.x} y={overlay.y} />;
     case "usage": return <Usage />;
     case "ambient": return <Ambient />;
+    case "music": return <Music />;
     case "deploys": return <Deploys />;
     case "confirm": return <Confirm overlay={overlay} />;
     default: return null;

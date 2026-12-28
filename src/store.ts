@@ -30,12 +30,15 @@ export type Ambient = {
   sound: "rain" | "cafe" | "noise";
   volume: number;
 };
+/** A playlist, album, artist or song of Spotify kept in Cais. */
+export type Music = { uri: string; name: string; by: string; artwork: string };
 export type Overlay =
   | { type: "palette" }
   | { type: "history" }
   | { type: "appearance" }
   | { type: "usage" }
   | { type: "ambient" }
+  | { type: "music" }
   | { type: "deploys" }
   | { type: "menu"; project: string; x: number; y: number }
   | { type: "confirm"; title: string; body: string; action: string; run: () => void; /** There is nothing to choose. */ notice?: true }
@@ -56,6 +59,7 @@ export type State = {
   /** Share of the window the side panel takes. */
   sideWidth: number;
   ambient: Ambient;
+  music: Music[];
   // below: not saved
   info: Record<string, Info>;
   unseen: Record<string, true>;
@@ -72,7 +76,7 @@ export type State = {
 };
 
 let state: State = {
-  ready: false, projects: [], activeProject: null, sidebar: true, fontSize: 13, theme: "eclipse", agent: "claude", sideWidth: 0.46, ambient: { moon: true, agenda: false, sound: "rain", volume: 0.5 },
+  ready: false, projects: [], activeProject: null, sidebar: true, fontSize: 13, theme: "eclipse", agent: "claude", sideWidth: 0.46, ambient: { moon: true, agenda: false, sound: "rain", volume: 0.5 }, music: [],
   info: {}, unseen: {}, branches: {}, overlay: null, finding: false, side: null, changes: 0, finished: 0, update: "none",
 };
 /** Waiting for its pane to start; see newTab. */
@@ -83,13 +87,13 @@ let saveTimer = 0;
 function save(): Promise<unknown> {
   clearTimeout(saveTimer);
   saveTimer = 0;
-  const { projects, activeProject, sidebar, fontSize, theme, agent, opencodeModel, sideWidth, ambient } = state;
-  return invoke("save_state", { state: { version: 1, projects, activeProject, sidebar, fontSize, theme, agent, opencodeModel, sideWidth, ambient } });
+  const { projects, activeProject, sidebar, fontSize, theme, agent, opencodeModel, sideWidth, ambient, music } = state;
+  return invoke("save_state", { state: { version: 1, projects, activeProject, sidebar, fontSize, theme, agent, opencodeModel, sideWidth, ambient, music } });
 }
 
 function set(patch: Partial<State>) {
   const persist =
-    state.ready && (["projects", "activeProject", "sidebar", "fontSize", "theme", "agent", "opencodeModel", "sideWidth", "ambient"] as const).some((k) => k in patch && patch[k] !== state[k]);
+    state.ready && (["projects", "activeProject", "sidebar", "fontSize", "theme", "agent", "opencodeModel", "sideWidth", "ambient", "music"] as const).some((k) => k in patch && patch[k] !== state[k]);
   state = { ...state, ...patch };
   listeners.forEach((l) => l());
   if (persist && !saveTimer) saveTimer = window.setTimeout(() => void save(), 300);
@@ -264,6 +268,10 @@ export const actions = {
   side: (side: State["side"]) => set({ side: side === state.side || !currentProject() ? null : side }),
   resizeSide: (width: number) => set({ sideWidth: Math.min(0.72, Math.max(0.28, width)) }),
   setChanges: (changes: number) => changes !== state.changes && set({ changes }),
+  /** Newest first; adding one again brings what changed in it. */
+  keepMusic: (item: Music) =>
+    set({ music: state.music.some((m) => m.uri === item.uri) ? state.music.map((m) => (m.uri === item.uri ? item : m)) : [item, ...state.music] }),
+  dropMusic: (uri: string) => set({ music: state.music.filter((m) => m.uri !== uri) }),
   setAmbient: (patch: Partial<Ambient>) => set({ ambient: { ...state.ambient, ...patch } }),
   toggleSidebar: () => set({ sidebar: !state.sidebar }),
 
@@ -551,6 +559,7 @@ export async function start() {
     opencodeModel: saved?.opencodeModel,
     sideWidth: saved?.sideWidth ?? 0.46,
     ambient: { ...state.ambient, ...saved?.ambient },
+    music: saved?.music ?? [],
   });
   applyTheme();
   systemLight.addEventListener("change", () => {

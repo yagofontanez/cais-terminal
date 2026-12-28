@@ -1,5 +1,5 @@
-//! The two free services Cais asks for things: LRCLIB for lyrics and Open-Meteo for the weather.
-//! Neither takes a login or a key, and both are only asked after the user turned them on.
+//! The free services Cais asks for things: LRCLIB for lyrics and Open-Meteo for the weather, only after the user
+//! turned them on, and Spotify's public pages for the links the user adds. None takes a login or a key.
 use serde::Serialize;
 use serde_json::Value;
 use std::{
@@ -10,6 +10,10 @@ use std::{
 
 /// None when the service says there is nothing there.
 fn get(url: &str, query: &[(&str, &str)]) -> Result<Option<Value>, String> {
+    page(url, query)?.map(|body| serde_json::from_str(&body).map_err(|e| e.to_string())).transpose()
+}
+
+pub fn page(url: &str, query: &[(&str, &str)]) -> Result<Option<String>, String> {
     let mut cmd = Command::new("/usr/bin/curl");
     cmd.args(["-sS", "--proto", "=https", "-m", "10", "-A", "Cais", "-w", "\n%{http_code}", "-G"]);
     for (key, value) in query {
@@ -21,7 +25,7 @@ fn get(url: &str, query: &[(&str, &str)]) -> Result<Option<Value>, String> {
     }
     let text = String::from_utf8_lossy(&output.stdout);
     match text.rsplit_once('\n') {
-        Some((body, "200")) => serde_json::from_str(body).map(Some).map_err(|e| e.to_string()),
+        Some((body, "200")) => Ok(Some(body.to_string())),
         Some((_, "404")) => Ok(None),
         _ => Err("O serviço não respondeu.".into()),
     }
