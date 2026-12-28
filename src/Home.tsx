@@ -1,12 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
-import { type ReactNode, useContext, useEffect, useState } from "react";
+import { type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { useCommands } from "./commands";
 import { Composer, giveBack } from "./Composer";
 import { AGENTS } from "./chat";
+import { Heavens } from "./Heavens";
 import { AgentIcon, ClaudeIcon, CloseIcon, CopiesIcon, OpenCodeIcon, ShellIcon } from "./icons";
 import type { Work } from "./layout";
 import { SkyContext } from "./sky";
-import { actions, idleTasks, type Project, useStore } from "./store";
+import { actions, idleTasks, panesOf, type Project, useStore } from "./store";
 import { Verse } from "./Verse";
 
 export type Conversation = { id: string; title: string; modified: number; agent?: "opencode" };
@@ -19,23 +20,32 @@ export function ago(seconds: number): string {
   return "agora";
 }
 
-/** Null while loading. */
+/** Null while loading. Read again when an agent finishes. */
 export function useHistory(project: Project | null | undefined) {
+  const { finished } = useStore();
   const path = project?.path;
   const trusted = !!project?.trusted;
-  const [list, setList] = useState<Conversation[] | null>(null);
+  const [claude, setClaude] = useState<Conversation[] | null>(null);
+  const [opencode, setOpencode] = useState<Conversation[]>([]);
   useEffect(() => {
+    setClaude(null);
+    setOpencode([]);
+  }, [path]);
+  useEffect(() => {
+    if (!path) return;
     let current = true;
-    const add = (found: Conversation[]) => current && setList((l) => [...(l ?? []), ...found].sort((a, b) => b.modified - a.modified));
-    setList(null);
-    if (path) {
-      void invoke<Conversation[]>("claude_history", { path }).then(add);
-      // Slower, since opencode has to start to tell
-      void invoke<Conversation[]>("opencode_history", { path, trusted }).then((l) => l.length && add(l.map((c) => ({ ...c, agent: "opencode" }))));
-    }
+    void invoke<Conversation[]>("claude_history", { path }).then((l) => current && setClaude(l));
     return () => void (current = false);
-  }, [path, trusted]);
-  return list;
+  }, [path, finished]);
+  // Slower, since opencode has to start to tell; again only where it is in use
+  const again = project && panesOf(project).some((p) => p.agent === "opencode") ? finished : 0;
+  useEffect(() => {
+    if (!path) return;
+    let current = true;
+    void invoke<Conversation[]>("opencode_history", { path, trusted }).then((l) => current && setOpencode(l.map((c) => ({ ...c, agent: "opencode" }))));
+    return () => void (current = false);
+  }, [path, trusted, again]);
+  return useMemo(() => claude && [...claude, ...opencode].sort((a, b) => b.modified - a.modified), [claude, opencode]);
 }
 
 export function Welcome() {
@@ -155,6 +165,7 @@ export function ProjectHome({ project }: { project: Project }) {
   const history = useHistory(project);
   return (
     <div className="home">
+      <Heavens project={project} history={history} />
       <Verse />
       <h1>O que vamos fazer em <b>{project.name}</b>?</h1>
       <Start project={project} />

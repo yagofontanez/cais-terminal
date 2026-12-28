@@ -3,6 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { type CSSProperties, type ReactNode, useContext, useEffect, useState } from "react";
 import type { Access } from "./agenda";
 import { CloseIcon } from "./icons";
+import { tryRadio, useRadio } from "./onair";
 import { play, setVolume, SOUNDS, stop, useSound } from "./sounds";
 import { usePulseProblem } from "./pulse";
 import { SkyContext } from "./sky";
@@ -135,11 +136,26 @@ function Pulse() {
   );
 }
 
+function RadioSwitch() {
+  const { radio } = useStore().ambient;
+  const air = useRadio();
+  return (
+    <section>
+      <h2>Rádio dos agentes</h2>
+      <Switch on={!!radio} change={(radio) => actions.setAmbient({ radio })} label="Avisar em voz alta">
+        A música abaixa e uma voz diz quem terminou ou espera você. Segure ⌥ direita para responder, em qualquer app.
+      </Switch>
+      <p className="hint" role="status">{air?.is === "failed" ? air.text : "Fica quieto enquanto o microfone está em uso, como numa chamada."} <button onClick={tryRadio}>{air && air.is !== "failed" ? "Parar" : "Ouvir a voz"}</button></p>
+    </section>
+  );
+}
+
 export function AmbientContent() {
   const { ambient } = useStore();
   return (
     <>
       <Sounds />
+      <RadioSwitch />
       <section>
         <h2>Céu</h2>
         <Switch on={ambient.moon} change={(moon) => actions.setAmbient({ moon })} label="Lua na fase de hoje">Calculada no próprio Mac.</Switch>

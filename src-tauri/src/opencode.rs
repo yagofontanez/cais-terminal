@@ -25,7 +25,7 @@ fn parse(output: &str, path: &str) -> Option<Vec<claude::Conversation>> {
     Some(
         list.into_iter()
             .filter(|s| s.directory == path && !s.title.starts_with("New session - "))
-            .take(40)
+            .take(150)
             .map(|s| claude::Conversation::new(s.id, s.title, s.updated / 1000))
             .collect(),
     )

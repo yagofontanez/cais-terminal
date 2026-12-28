@@ -1,0 +1,188 @@
+//! The agents' radio: says out loud who finished or needs an answer, with the Mac's own voices, and
+//! notices the right ⌥ held to answer, even while another app is in front.
+use std::{
+    io::Write,
+    process::{Child, Command, Stdio},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex,
+    },
+    thread,
+    time::{Duration, Instant},
+};
+use tauri::{async_runtime::spawn_blocking, ipc::Channel};
+
+/// The same wait as in the message field, in voice.ts.
+const HOLD: Duration = Duration::from_millis(220);
+static SPEAKING: Mutex<Option<Child>> = Mutex::new(None);
+/// Goes up whenever the key does not have to be looked at anymore.
+static TURN: AtomicU64 = AtomicU64::new(0);
+
+/// The best Brazilian voice in the list `say` gives. Downloaded ones sound better than those that come with the Mac.
+fn pick_voice(list: &str) -> Option<String> {
+    let voices: Vec<&str> = list.lines().filter_map(|l| Some(l.split_once(" pt_BR ")?.0.trim())).collect();
+    let quality = |v: &&&str| ["Premium", "Enhanced", "Aprimorada"].iter().any(|q| v.contains(q));
+    voices.iter().find(quality).or_else(|| voices.iter().find(|v| v.starts_with("Luciana"))).or(voices.first()).map(|v| v.to_string())
+}
+
+/// `say` obeys orders written as [[...]] inside the text.
+fn plain(text: &str) -> String {
+    text.chars().map(|c| if matches!(c, '[' | ']') || c.is_control() { ' ' } else { c }).collect()
+}
+
+fn stop() {
+    if let Some(mut child) = SPEAKING.lock().unwrap().take() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+/// Someone is using the microphone, as in a call: not the time to talk.
+#[cfg(target_os = "macos")]
+fn in_a_call() -> bool {
+    use objc2_core_audio::*;
+    use std::ptr::{null, NonNull};
+    let read = |object: AudioObjectID, selector: u32| -> Option<u32> {
+        let mut at = AudioObjectPropertyAddress { mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain };
+        let (mut value, mut size) = (0u32, 4u32);
+        let status = unsafe { AudioObjectGetPropertyData(object, NonNull::from(&mut at), 0, null(), NonNull::from(&mut size), NonNull::from(&mut value).cast()) };
+        (status == 0).then_some(value)
+    };
+    read(kAudioObjectSystemObject as AudioObjectID, kAudioHardwarePropertyDefaultInputDevice)
+        .and_then(|device| read(device, kAudioDevicePropertyDeviceIsRunningSomewhere))
+        .is_some_and(|running| running != 0)
+}
+#[cfg(not(target_os = "macos"))]
+fn in_a_call() -> bool {
+    false
+}
+
+/// Whether it can talk now.
+#[tauri::command(async)]
+pub fn radio_free() -> bool {
+    !in_a_call()
+}
+
+/// Returns when it finished talking. False when it was stopped halfway.
+#[tauri::command]
+pub async fn radio_say(text: String) -> Result<bool, String> {
+    spawn_blocking(move || {
+        static VOICE: Mutex<Option<Option<String>>> = Mutex::new(None);
+        let voice = VOICE
+            .lock()
+            .unwrap()
+            .get_or_insert_with(|| {
+                let list = Command::new("/usr/bin/say").args(["-v", "?"]).output().ok()?;
+                pick_voice(&String::from_utf8_lossy(&list.stdout))
+            })
+            .clone()
+            .ok_or("Este Mac não tem uma voz em português. Baixe uma em Ajustes, Acessibilidade, Conteúdo Falado.")?;
+        stop();
+        let mut child = Command::new("/usr/bin/say").args(["-v", &voice, "-f", "-"]).stdin(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
+        let id = child.id();
+        if let Some(mut input) = child.stdin.take() {
+            let _ = input.write_all(plain(&text).as_bytes());
+        }
+        *SPEAKING.lock().unwrap() = Some(child);
+        loop {
+            {
+                let mut now = SPEAKING.lock().unwrap();
+                // Stopped, or already saying something else
+                let Some(child) = now.as_mut().filter(|c| c.id() == id) else { return Ok(false) };
+                if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+                    *now = None;
+                    return Ok(status.success());
+                }
+            }
+            thread::sleep(Duration::from_millis(40));
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command(async)]
+pub fn radio_stop() {
+    stop();
+}
+
+#[cfg(target_os = "macos")]
+fn answer_key() -> bool {
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGEventSourceKeyState(state: i32, key: u16) -> bool;
+    }
+    const SESSION: i32 = 0;
+    const RIGHT_OPTION: u16 = 0x3D;
+    unsafe { CGEventSourceKeyState(SESSION, RIGHT_OPTION) }
+}
+#[cfg(not(target_os = "macos"))]
+fn answer_key() -> bool {
+    false
+}
+
+/// Tells when the right ⌥ is being held and when it is let go, until `radio_unkey`. A quick press, as
+/// for an accent, is not told, and no other key is looked at.
+#[tauri::command]
+pub fn radio_key(on: Channel<bool>) {
+    let turn = TURN.fetch_add(1, Ordering::SeqCst) + 1;
+    thread::spawn(move || {
+        // Already down when it starts, it was pressed for something else
+        let mut since = answer_key().then_some(None);
+        while TURN.load(Ordering::SeqCst) == turn {
+            thread::sleep(Duration::from_millis(25));
+            let told = matches!(since, Some(None));
+            let news = match (answer_key(), &since) {
+                (true, None) => {
+                    since = Some(Some(Instant::now()));
+                    continue;
+                }
+                (true, Some(Some(start))) if start.elapsed() >= HOLD => {
+                    since = Some(None);
+                    true
+                }
+                (false, Some(_)) => {
+                    since = None;
+                    if !told {
+                        continue;
+                    }
+                    false
+                }
+                _ => continue,
+            };
+            if on.send(news).is_err() {
+                break;
+            }
+        }
+    });
+}
+
+#[tauri::command]
+pub fn radio_unkey() {
+    TURN.fetch_add(1, Ordering::SeqCst);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prefers_a_downloaded_voice() {
+        let list = "Alice               it_IT    # Ciao\nEddy (Português (Brasil)) pt_BR    # Olá\nLuciana             pt_BR    # Olá\n";
+        assert_eq!(pick_voice(list).as_deref(), Some("Luciana"));
+        assert_eq!(pick_voice(&format!("{list}Felipe (Enhanced)   pt_BR    # Olá\n")).as_deref(), Some("Felipe (Enhanced)"));
+        assert_eq!(pick_voice("Alice               it_IT    # Ciao\n"), None);
+    }
+
+    #[test]
+    fn a_name_cannot_give_orders_to_the_voice() {
+        assert_eq!(plain("loja [[volm 1]]\nfim"), "loja   volm 1   fim");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_mac_answers() {
+        let _ = in_a_call();
+        assert!(!answer_key());
+    }
+}

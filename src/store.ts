@@ -26,6 +26,8 @@ export type Ambient = {
   agenda: boolean;
   /** The eclipse moves with the music, which needs macOS to let Cais hear Spotify. */
   pulse?: boolean;
+  /** Says out loud who finished or needs an answer. */
+  radio?: boolean;
   /** Last background sound picked, and how loud, from 0 to 1. */
   sound: "rain" | "cafe" | "noise";
   volume: number;
@@ -72,12 +74,14 @@ export type State = {
   changes: number;
   /** Goes up each time an agent finishes. */
   finished: number;
+  /** Finished conversations whose star has not fallen into the sky of their project yet. */
+  fallen: Record<string, true>;
   update: "none" | "available" | "installing";
 };
 
 let state: State = {
   ready: false, projects: [], activeProject: null, sidebar: true, fontSize: 13, theme: "eclipse", agent: "claude", sideWidth: 0.46, ambient: { moon: true, agenda: false, sound: "rain", volume: 0.5 }, music: [],
-  info: {}, unseen: {}, branches: {}, overlay: null, finding: false, side: null, changes: 0, finished: 0, update: "none",
+  info: {}, unseen: {}, branches: {}, overlay: null, finding: false, side: null, changes: 0, finished: 0, fallen: {}, update: "none",
 };
 /** Waiting for its pane to start; see newTab. */
 export const firstInput = new Map<string, Draft>();
@@ -194,14 +198,16 @@ const makePane = (kind: Pane["kind"], extra: Partial<Pane> = {}): Pane => ({
 async function dropPanes(panes: Pane[]) {
   const info = { ...state.info };
   const unseen = { ...state.unseen };
+  const fallen = { ...state.fallen };
   const closing: Promise<unknown>[] = [];
   for (const { id } of panes) {
     closing.push(terminals.close(id), chats.close(id));
     forgetQueue(id);
     delete info[id];
     delete unseen[id];
+    delete fallen[id];
   }
-  set({ info, unseen });
+  set({ info, unseen, fallen });
   await Promise.all(closing);
 }
 
@@ -273,6 +279,10 @@ export const actions = {
     set({ music: state.music.some((m) => m.uri === item.uri) ? state.music.map((m) => (m.uri === item.uri ? item : m)) : [item, ...state.music] }),
   dropMusic: (uri: string) => set({ music: state.music.filter((m) => m.uri !== uri) }),
   setAmbient: (patch: Partial<Ambient>) => set({ ambient: { ...state.ambient, ...patch } }),
+  landed(id: string) {
+    const { [id]: _, ...fallen } = state.fallen;
+    set({ fallen });
+  },
   toggleSidebar: () => set({ sidebar: !state.sidebar }),
 
   zoom(delta: number) {
@@ -531,15 +541,19 @@ async function checkUpdate() {
 export async function start() {
   await listen<Record<string, Info>>("panes", ({ payload }) => {
     const unseen = { ...state.unseen };
+    const fallen = { ...state.fallen };
     let { finished } = state;
     const visible = document.hasFocus() ? visiblePanes() : [];
     for (const [id, info] of Object.entries(payload)) {
       const before = state.info[id]?.status;
-      if (info.status === "done" && before && before !== "done") finished++;
+      if (info.status === "done" && before && before !== "done") {
+        finished++;
+        fallen[id] = true;
+      }
       if (info.status !== "done") delete unseen[id];
       else if (before && before !== "done" && !visible.includes(id)) unseen[id] = true;
     }
-    set({ info: payload, unseen, finished });
+    set({ info: payload, unseen, finished, fallen });
     for (const [id, info] of Object.entries(payload)) {
       if (info.session) patchPane(id, { session: info.session });
       else if (info.cwd && locate(id)?.pane.kind === "shell") patchPane(id, { cwd: info.cwd });

@@ -296,7 +296,7 @@ pub fn title_of(path: &Path) -> Option<String> {
 pub fn claude_history(path: String) -> Vec<Conversation> {
     transcripts(&path)
         .into_iter()
-        .take(40)
+        .take(150)
         .filter_map(|(modified, path)| {
             Some(Conversation { id: path.file_stem()?.to_string_lossy().into_owned(), title: title_of(&path)?, modified })
         })

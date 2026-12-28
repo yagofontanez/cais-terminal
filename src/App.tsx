@@ -4,11 +4,13 @@ import { type CSSProperties, useContext, useEffect, useLayoutEffect, useRef, use
 import { deliver, homeId } from "./deliver";
 import { createEclipse } from "./eclipse";
 import { Header } from "./Header";
+import { discOf } from "./stars";
 import { ProjectHome, Welcome } from "./Home";
 import { leaves } from "./layout";
 import { Overlays } from "./Overlays";
 import { Panes } from "./Panes";
 import { usePulse } from "./pulse";
+import { RadioBar } from "./RadioBar";
 import { Side } from "./Side";
 import { Sidebar } from "./Sidebar";
 import { SkyContext, useSky } from "./sky";
@@ -101,9 +103,10 @@ function Eclipse() {
   useLayoutEffect(() => void (show.current = createEclipse(canvas.current!)), []);
   useLayoutEffect(() => {
     const stage = { w: (w - left) * share, h: h - HEADER };
+    const disc = discOf(stage.w, stage.h);
     show.current?.({
       ...(home
-        ? { x: left + stage.w / 2, y: HEADER + stage.h * 0.44, radius: Math.min(stage.h * 0.37, stage.w * 0.36), light: 1 }
+        ? { x: left + disc.x, y: HEADER + disc.y, radius: disc.r, light: 1 }
         : { x: left + stage.w * 0.86, y: HEADER + stage.h * 0.1, radius: stage.h * 0.34, light: busy ? 0.36 : 0.24 }),
       corona: corona(project?.corona ?? 0),
       theme,
@@ -136,6 +139,7 @@ export function App() {
       {state.sidebar && <Sidebar />}
       <main>
         <Header />
+        <RadioBar />
         <div className="work">
           <div className="stage">
             {!project ? <Welcome /> : tab ? <Panes key={tab.id} project={project} tab={tab} /> : <ProjectHome key={project.id} project={project} />}

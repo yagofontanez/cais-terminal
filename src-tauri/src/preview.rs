@@ -4,7 +4,7 @@ use crate::pty;
 use objc2::{rc::Retained, runtime::AnyObject, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSView};
 use objc2_foundation::{NSDictionary, NSError, NSPoint, NSRect, NSSize, NSString, NSURLRequest, NSURL};
-use objc2_web_kit::{WKUserScript, WKUserScriptInjectionTime, WKWebView, WKWebViewConfiguration};
+use objc2_web_kit::{WKContentWorld, WKUserScript, WKUserScriptInjectionTime, WKWebView, WKWebViewConfiguration};
 use serde::{Deserialize, Serialize};
 use std::{
     cell::RefCell,
@@ -263,6 +263,49 @@ pub fn preview_capture(app: AppHandle, name: String) -> Result<String, String> {
     }
     let bytes = rx.recv_timeout(Duration::from_secs(10)).ok().flatten().ok_or("Não foi possível capturar a página.")?;
     crate::chat::save_attachment(&app, &name, &bytes)
+}
+
+/// Lets the user click something in the page. Returns what it is, as JSON, or None when they give up.
+/// It is all the page's own word: only ever text for the agent to read.
+#[tauri::command]
+pub async fn preview_point(app: AppHandle, color: String) -> Result<Option<String>, String> {
+    let (tx, mut rx) = tauri::async_runtime::channel(1);
+    let open = on_main(&app, move |mtm| {
+        VIEW.with_borrow(|slot| {
+            let Some(view) = slot.as_deref() else { return false };
+            let done = block2::RcBlock::new(move |answer: *mut AnyObject, _: *mut NSError| {
+                let text = unsafe { answer.as_ref() }.and_then(|a| a.downcast_ref::<NSString>()).map(|s| s.to_string());
+                let _ = tx.try_send(text);
+            });
+            let color = NSString::from_str(&color);
+            let arguments = NSDictionary::<NSString, AnyObject>::from_slices(&[&*NSString::from_str("color")], &[&**color]);
+            unsafe {
+                // The frameworks leave their notes about each element where only the page's own scripts see them
+                view.callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler(&NSString::from_str(include_str!("point.js")), Some(&arguments), None, &WKContentWorld::pageWorld(mtm), Some(&done));
+            }
+            true
+        })
+    })?;
+    if !open {
+        return Err("A prévia não está aberta.".into());
+    }
+    // Nothing comes when the page goes away in the middle
+    let found = rx.recv().await.flatten();
+    if found.is_some() {
+        // The click left the keyboard with the page, and now comes the writing
+        with_view(&app, |view| {
+            if let (Some(window), Some(ours)) = (view.window(), unsafe { view.superview() }) {
+                window.makeFirstResponder(Some(&ours));
+            }
+        })?;
+    }
+    Ok(found)
+}
+
+/// Takes the mark off the page, and gives up pointing if it was still going on.
+#[tauri::command(async)]
+pub fn preview_unpoint(app: AppHandle) -> Result<(), String> {
+    with_view(&app, |view| unsafe { view.evaluateJavaScript_completionHandler(&NSString::from_str("window.__caisPoint?.()"), None) })
 }
 
 #[cfg(test)]

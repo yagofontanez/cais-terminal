@@ -5,6 +5,7 @@ import "./styles.css";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { installKeys } from "./keys";
+import { startRadio } from "./onair";
 import { start } from "./store";
 import { startTray } from "./tray";
 
@@ -16,4 +17,5 @@ await Promise.all([
 await start();
 installKeys();
 void startTray();
+startRadio();
 createRoot(document.getElementById("root")!).render(<App />);

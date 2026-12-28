@@ -135,8 +135,9 @@ function Palette() {
         ].map((c) => ({ ...c, group: "Ações" }))
       : [];
     commands.push({ key: "appearance", group: "Ações", label: "Aparência: tema e cor do projeto", hint: "⌘,", icon: <ThemeIcon />, run: () => actions.overlay({ type: "appearance" }) });
-    commands.push({ key: "ambient", group: "Ações", label: "Ambiente: sons, letra, céu e agenda", icon: <AmbientIcon />, run: () => actions.overlay({ type: "ambient" }) });
+    commands.push({ key: "ambient", group: "Ações", label: "Ambiente: sons, rádio, letra, céu e agenda", icon: <AmbientIcon />, run: () => actions.overlay({ type: "ambient" }) });
     commands.push({ key: "music", group: "Ações", label: "Música: playlists, faixas e volume", hint: "⌘L", icon: <MusicIcon />, run: () => actions.overlay({ type: "music" }) });
+    commands.push({ key: "radio", group: "Ações", label: ambient.radio ? "Rádio dos agentes: desligar" : "Rádio dos agentes: ligar", icon: <AmbientIcon />, run: () => actions.setAmbient({ radio: !ambient.radio }) });
     for (const m of music) commands.push({ key: m.uri, group: "Ações", label: `Tocar ${m.name}`, icon: <MusicIcon />, run: () => void start(m.uri) });
     const sound = soundPlaying();
     for (const [id, name] of SOUNDS)
@@ -161,7 +162,7 @@ function Palette() {
         .map((f) => ({ key: f.path, group: "Pastas no computador", label: f.name, hint: ago(f.modified), icon: <FolderIcon />, run: () => actions.addProject(f.path) })),
       { key: "pick", group: "Pastas no computador", label: "Escolher outra pasta", hint: "⌘O", icon: <FolderIcon />, run: () => void actions.pickFolder() },
     ];
-  }, [projects, activeProject, folders, vercel, ambient.volume, music]);
+  }, [projects, activeProject, folders, vercel, ambient.volume, ambient.radio, music]);
   return <Picker label="Projetos e ações" placeholder="Buscar projeto ou ação" items={items} empty="" />;
 }
 

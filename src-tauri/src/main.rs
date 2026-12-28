@@ -9,6 +9,7 @@ mod opencode;
 mod preview;
 mod projects;
 mod pty;
+mod radio;
 mod spotify;
 mod tray;
 mod update;
@@ -148,6 +149,13 @@ fn main() {
             preview::preview_page,
             preview::preview_capture,
             preview::preview_close,
+            preview::preview_point,
+            preview::preview_unpoint,
+            radio::radio_free,
+            radio::radio_say,
+            radio::radio_stop,
+            radio::radio_key,
+            radio::radio_unkey,
             tray::tray_update,
             usage::usage,
             usage::usage_of,

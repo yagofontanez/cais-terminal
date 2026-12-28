@@ -1,9 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { deliverToAgent } from "./deliver";
-import { BackIcon, CameraIcon, CheckIcon, CloseIcon, ForwardIcon, OutsideIcon, ReloadIcon, ShellIcon } from "./icons";
+import { fromPaths } from "./attachments";
+import { deliverToAgent, sendToAgent } from "./deliver";
+import { MicButton, useDictation, VoiceProblem } from "./Dictation";
+import { BackIcon, CameraIcon, CheckIcon, CloseIcon, ForwardIcon, OutsideIcon, PointIcon, ReloadIcon, SendIcon, ShellIcon } from "./icons";
+import { nameOfPointed, type Pointed, pointedMessage } from "./point";
 import { actions, getState, type Project, useStore } from "./store";
+import { cancel, finish } from "./voice";
 
 type Server = { port: number; process: string; page: boolean };
 type Page = { url: string; title: string; loading: boolean; back: boolean; forward: boolean };
@@ -25,6 +29,57 @@ export function address(typed: string) {
   if (/^\d+$/.test(text)) return `http://localhost:${text}/`;
   if (/^https?:\/\//.test(text)) return text;
   return /^(localhost|127\.|\[|[\w-]+\.local\b)/.test(text) ? `http://${text}` : `https://${text}`;
+}
+
+const pictureName = (url: string) => {
+  const { host, pathname } = new URL(url);
+  return `${`${host}${pathname}`.replace(/[^\w.-]+/g, "-").replace(/-+$/, "")}.png`;
+};
+
+const VOICE = "pointed";
+/** What to do with the element that was clicked. */
+function Request({ pointed, busy, send, close }: { pointed: Pointed; busy: boolean; send: (said: string) => void; close: () => void }) {
+  const [said, setSaid] = useState("");
+  const [focused, setFocused] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => field.current?.focus(), []);
+  const { voice, start } = useDictation(VOICE, focused && !busy, field, setSaid);
+  const speaking = !!voice && voice.is !== "failed";
+  const { what, text } = nameOfPointed(pointed);
+  return (
+    <form className="request" onSubmit={(e) => (e.preventDefault(), said.trim() && !speaking && !busy && send(said))}>
+      <p title={pointed.file ?? pointed.selector}><PointIcon /><b>{what}</b>{text && <span>{text}</span>}</p>
+      <div>
+        <textarea
+          ref={field}
+          rows={1}
+          data-voice
+          aria-label={`O que mudar em ${what}`}
+          placeholder={speaking ? "Pode falar" : "O que mudar aqui? Digite ou segure ⌥ direita"}
+          value={said}
+          readOnly={speaking || busy}
+          onChange={(e) => setSaid(e.target.value)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              if (speaking) cancel(VOICE);
+              else close();
+            } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              if (speaking) finish(VOICE);
+              else e.currentTarget.form!.requestSubmit();
+            }
+          }}
+        />
+        <MicButton id={VOICE} voice={voice} start={start} />
+        <button className="send" aria-label="Enviar pedido" disabled={busy || speaking || !said.trim()}><SendIcon /></button>
+        <button type="button" className="tool" aria-label="Desistir" title="Desistir (Esc)" onClick={close}><CloseIcon /></button>
+      </div>
+      <VoiceProblem id={VOICE} voice={voice} />
+    </form>
+  );
 }
 
 export function PreviewPanel({ project, root }: { project: Project; root: string }) {
@@ -132,11 +187,57 @@ export function PreviewPanel({ project, root }: { project: Project; root: string
     setTaking(true);
     setError(null);
     try {
-      const { host, pathname } = new URL(page!.url);
-      const name = `${`${host}${pathname}`.replace(/[^\w.-]+/g, "-").replace(/-+$/, "")}.png`;
-      deliverToAgent(await invoke<string>("preview_capture", { name }));
+      deliverToAgent(await invoke<string>("preview_capture", { name: pictureName(page!.url) }));
       setTaken(true);
       setTimeout(() => setTaken(false), 3000);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setTaking(false);
+    }
+  };
+  const [pointing, setPointing] = useState(false);
+  const [pointed, setPointed] = useState<Pointed | null>(null);
+  const unpoint = () => {
+    setPointing(false);
+    setPointed(null);
+    void invoke("preview_unpoint");
+  };
+  const point = async () => {
+    if (pointing || pointed) return unpoint();
+    setError(null);
+    setPointing(true);
+    try {
+      const color = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+      const found = await invoke<string | null>("preview_point", { color });
+      if (found) setPointed(JSON.parse(found));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setPointing(false);
+    }
+  };
+  // The mark belongs to the page it was made in
+  useEffect(() => setPointed(null), [page?.url]);
+  useEffect(() => () => void invoke("preview_unpoint"), []);
+  useEffect(() => {
+    if (!pointing) return;
+    const keys = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      unpoint();
+    };
+    window.addEventListener("keydown", keys, true);
+    return () => window.removeEventListener("keydown", keys, true);
+  }, [pointing]);
+  const ask = async (said: string) => {
+    setTaking(true);
+    setError(null);
+    try {
+      const attachments = await fromPaths([await invoke<string>("preview_capture", { name: pictureName(pointed!.url) })]);
+      sendToAgent({ text: pointedMessage(said, pointed!, root), attachments });
+      unpoint();
     } catch (e) {
       setError(String(e));
     } finally {
@@ -169,10 +270,13 @@ export function PreviewPanel({ project, root }: { project: Project; root: string
           />
         </form>
         <button className="tool" aria-label="Abrir no navegador" title="Abrir no navegador" disabled={!current} onClick={() => void openUrl(current)}><OutsideIcon /></button>
+        <button className="tool" aria-label="Apontar um elemento" title="Apontar um elemento e pedir uma mudança" aria-pressed={pointing || !!pointed} disabled={!open || taking || !page?.url} onClick={() => void point()}><PointIcon /></button>
         <button className="shoot" disabled={!open || taking || !page?.url} title="Anexa uma imagem da página à conversa" onClick={() => void capture()}><CameraIcon /> Capturar</button>
         <button className="tool" aria-label="Fechar" title="Fechar (⌘E)" onClick={close}><CloseIcon /></button>
       </header>
       {error && <p className="strip" role="alert"><span>{error}</span></p>}
+      {pointing && <p className="strip" role="status"><PointIcon /><span>Clique no que você quer mudar. Esc desiste.</span></p>}
+      {pointed && <Request pointed={pointed} busy={taking} send={(said) => void ask(said)} close={unpoint} />}
       {taken && <p className="strip" role="status"><CheckIcon /><span>Imagem anexada à conversa.</span></p>}
       {open && stopped && <p className="strip" role="status"><span className="signal" data-is="working" /><span>O servidor parou. A página recarrega quando ele voltar.</span></p>}
       {open && !!others.length && (

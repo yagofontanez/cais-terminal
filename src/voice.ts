@@ -45,9 +45,13 @@ export function join(...parts: string[]): string {
   return parts.reduce((all, part) => (!all || !part || /\s$/.test(all) || /^[\s.,;:!?)]/.test(part) ? all + part : `${all} ${part}`), "");
 }
 
+/** Long enough to tell holding the key from typing an accent with it. */
+export const HOLD = 220;
+
 let voice: Voice | null = null;
 let turn = 0;
 let say: (text: string) => void = () => {};
+let over: (problem?: string) => void = () => {};
 let timer = 0;
 const listeners = new Set<() => void>();
 /** How loud the voice is, for what moves with it without drawing the whole field again. */
@@ -68,6 +72,9 @@ function done(problem?: Omit<Voice, "id" | "is">) {
   const id = voice?.id;
   show(problem && id ? { id, is: "failed", ...problem } : null);
   if (problem) timer = window.setTimeout(() => voice?.is === "failed" && show(null), 9000);
+  const tell = over;
+  over = () => {};
+  tell(problem?.problem);
 }
 
 const DENIED = {
@@ -75,14 +82,18 @@ const DENIED = {
   speech: { problem: "O macOS não deixou o Cais reconhecer a sua voz.", settings: "Privacy_SpeechRecognition" },
 } as const;
 
-/** `heard` gets everything said so far, each time it changes, and "" when it is cancelled. */
-export async function dictate(id: string, held: boolean, heard: (text: string) => void) {
-  if (voice && voice.is !== "failed") return;
+/**
+ * `heard` gets everything said so far, each time it changes, and "" when it is cancelled. `ended` is
+ * called once nothing else will come, with what went wrong, if something did.
+ */
+export async function dictate(id: string, held: boolean, heard: (text: string) => void, ended: (problem?: string) => void = () => {}) {
+  if (voice && voice.is !== "failed") return ended("O microfone já está em uso em outra mensagem.");
   clearTimeout(timer);
   const mine = ++turn;
   const gone = () => mine !== turn;
   show({ id, is: "opening" });
   say = heard;
+  over = ended;
   try {
     let access = await invoke<Access>("voice_access", { ask: false });
     if (gone()) return;
@@ -119,7 +130,7 @@ function end() {
   void invoke("voice_stop", { cancel: false });
   levels.forEach((l) => l(0));
   // The last words take a moment to be understood
-  timer = window.setTimeout(done, 2500);
+  timer = window.setTimeout(() => done(), 2500);
 }
 
 /** Stops listening and keeps what was said. */
