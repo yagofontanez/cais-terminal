@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createContext, useEffect, useState } from "react";
-import { type City, useStore } from "./store";
+import { bodyOf, type City, currentProject, useStore } from "./store";
 
 const DAY = 86400000;
 const rad = (degrees: number) => (degrees * Math.PI) / 180;
@@ -94,7 +94,8 @@ export function useWeather(city?: City): Weather | null {
 
 /** Everything the scene needs, looked at again every minute. */
 export function useSky() {
-  const { ambient } = useStore();
+  const state = useStore();
+  const { ambient } = state;
   const weather = useWeather(ambient.city);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -104,7 +105,7 @@ export function useSky() {
   const angle = elongation(new Date(now));
   const { city } = ambient;
   const outside = weather && city ? `${Math.round(weather.temperature)}°, ${weatherName(weather)}` : "";
-  const says = [ambient.moon && phaseName(angle), outside && `${outside} em ${city!.name}`].filter(Boolean).join(" · ");
+  const says = [ambient.moon && bodyOf(currentProject(state)) === "moon" && phaseName(angle), outside && `${outside} em ${city!.name}`].filter(Boolean).join(" · ");
   return { moon: ambient.moon ? { angle, south: isSouth(city) } : null, ...drawn(weather, now), outside, says };
 }
 

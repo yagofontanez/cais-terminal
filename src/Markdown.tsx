@@ -1,7 +1,7 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import hljs from "highlight.js/lib/common";
 import { Marked, marked, type Token, type Tokens } from "marked";
-import { memo, type ReactNode, useMemo, useState } from "react";
+import { createContext, memo, type ReactNode, useContext, useMemo, useState } from "react";
 import { CheckIcon, CopyIcon } from "./icons";
 
 export function Copy({ text }: { text: string }) {
@@ -46,6 +46,13 @@ export function Block({ code, language }: { code: string; language: string }) {
 
 const all = (tokens: Token[] | undefined): ReactNode => tokens?.map((t, i) => <Piece key={i} token={t} />);
 
+/** Whether what is being drawn is still being written. */
+const Fresh = createContext(false);
+/** Words glow as they arrive. Each keeps its place, so it does it only once. */
+function Words({ text }: { text: string }) {
+  return useContext(Fresh) ? text.split(/(?<=\s)(?=\S)/).map((word, i) => <span key={i} className="fresh">{word}</span>) : text;
+}
+
 function Piece({ token }: { token: Token }): ReactNode {
   switch (token.type) {
     case "space":
@@ -58,7 +65,7 @@ function Piece({ token }: { token: Token }): ReactNode {
     case "paragraph":
       return <p>{all(token.tokens)}</p>;
     case "text":
-      return token.tokens ? all(token.tokens) : token.text;
+      return token.tokens ? all(token.tokens) : <Words text={token.text} />;
     case "strong":
       return <strong>{all(token.tokens)}</strong>;
     case "em":
@@ -122,7 +129,9 @@ const typed = new Marked({
   tokenizer: { escape: () => undefined, def: () => undefined, emStrong: (src) => (src.startsWith("_") ? undefined : false) },
 });
 
-export const Markdown = memo(function Markdown({ text, said }: { text: string; said?: boolean }) {
+export const Markdown = memo(function Markdown({ text, said, live }: { text: string; said?: boolean; live?: boolean }) {
   const tokens = useMemo(() => (said ? typed : marked).lexer(text), [text, said]);
-  return <div className="prose">{all(tokens)}</div>;
+  if (!live) return <div className="prose">{all(tokens)}</div>;
+  const last = tokens.findLastIndex((t) => t.type !== "space");
+  return <div className="prose">{tokens.map((t, i) => <Fresh key={i} value={i === last}><Piece token={t} /></Fresh>)}</div>;
 });

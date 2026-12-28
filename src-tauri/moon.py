@@ -1,10 +1,9 @@
-"""Packs NASA's Moon maps into the textures the app uses. Needs Pillow and numpy.
+"""Packs NASA's Moon maps into the texture the app uses. Needs Pillow and numpy.
 
 python3 moon.py color.jpg elevation.jpg
 Both come from https://science.nasa.gov/svs/cgi-moon-kit/ (public domain).
 
-src/moon.jpg       red: brightness, green and blue: slope to the east and north
-src/moon-disc.webp a small lit Moon for the theme previews
+src/moon.jpg  red: brightness, green and blue: slope to the east and north
 """
 import sys
 from pathlib import Path
@@ -35,15 +34,3 @@ scale = np.percentile(np.abs(east), 99)
 slope = lambda s: np.clip(s / scale / 2, -1, 1) * 0.5 + 0.5
 packed = np.dstack([albedo, slope(east), slope(north)])
 Image.fromarray((packed * 255).round().astype("uint8")).save(src / "moon.jpg", quality=84, subsampling=0, optimize=True)
-
-N = 216
-y, x = np.mgrid[1 : -1 : N * 1j, -1 : 1 : N * 1j]
-r = np.hypot(x, y)
-z = np.sqrt(np.clip(1 - r * r, 0, 1))
-u = ((np.arctan2(x, z) / (2 * np.pi) + 0.5) * W).astype(int) % W
-v = np.clip((0.5 - np.arcsin(np.clip(y, -1, 1)) / np.pi) * H, 0, H - 1).astype(int)
-light = np.clip(-0.5 * x + 0.55 * y + 0.67 * z, 0, 1)
-gray = np.clip((0.35 + 0.65 * albedo[v, u]) * (0.25 + 0.85 * light), 0, 1)
-alpha = np.clip((1 - r) * N / 2, 0, 1)
-disc = np.dstack([gray, gray, gray, alpha])
-Image.fromarray((disc * 255).round().astype("uint8")).resize((108, 108), Image.LANCZOS).save(src / "moon-disc.webp", quality=82)

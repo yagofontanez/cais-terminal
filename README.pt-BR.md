@@ -137,7 +137,7 @@ quando dá para descobrir, o arquivo: o Cais lê o que React, Vue, Svelte e Astr
 
 ## Céu dos agentes
 
-Na tela inicial, cada conversa aberta orbita a Lua na cor do projeto: brilha enquanto trabalha, pulsa quando espera você e vira
+Na tela inicial, cada conversa aberta corre pelo anel do planeta, ou em volta dele, na cor do projeto: brilha enquanto trabalha, pulsa quando espera você e vira
 estrela cadente quando termina. As conversas do histórico, até 150 de cada agente, são estrelas fixas, e cada projeto forma a sua
 constelação. Clique num corpo ou numa estrela para abrir a conversa.
 
@@ -180,7 +180,7 @@ playlist privada, você escolhe o nome. Uma busca digitada ali abre os resultado
 O botão de nuvem na lateral reúne o que cria o clima:
 
 - **Som de fundo**: chuva, café ou ruído. Abaixa sozinho enquanto o Spotify toca.
-- **Céu**: a Lua na fase de hoje, calculada no Mac. Com a sua cidade, a tela inicial mostra chuva, nuvens e pôr do sol.
+- **Céu**: a Lua na fase de hoje, calculada no Mac, nos projetos que têm a Lua. Com a sua cidade, a tela inicial mostra chuva, nuvens e pôr do sol.
 - **Letra**: passa sobre o eclipse, no tempo da música.
 - **Eclipse no ritmo da música**: a coroa pulsa na batida do que toca no Spotify. Precisa do macOS 14.2 e da permissão de Gravação de Áudio do Sistema.
 - **Agenda**: a próxima reunião no topo, com botão para entrar na chamada. Lê o app Calendário, com as contas que você tem no macOS.
@@ -203,7 +203,8 @@ Para criar um tema, adicione uma entrada em `THEMES` (`src/theme.ts`). Os testes
 
 ## Visual
 
-O fundo é um eclipse desenhado em tempo real (`src/eclipse.ts`). A Lua é real: a foto e o mapa de relevo da NASA
+O fundo é um eclipse desenhado em tempo real (`src/eclipse.ts`). Cada projeto
+escolhe o seu astro em `⌘,`: Saturno, Lua, Júpiter ou buraco negro. A Lua é real: a foto e o mapa de relevo da NASA
 numa esfera, iluminada na fase de hoje (`src-tauri/moon.py` prepara as texturas). Cada projeto tem uma coroa (`src/theme.ts`).
 O disco fica no centro na tela inicial e vai para o canto quando há um terminal. Ele só anima na tela inicial
 ou enquanto alguma conversa trabalha ou espera resposta; no resto do tempo fica parado para poupar bateria.

@@ -7,7 +7,8 @@ import { Heavens } from "./Heavens";
 import { AgentIcon, ClaudeIcon, CloseIcon, CopiesIcon, OpenCodeIcon, ShellIcon } from "./icons";
 import type { Work } from "./layout";
 import { SkyContext } from "./sky";
-import { actions, idleTasks, panesOf, type Project, useStore } from "./store";
+import { ringed } from "./stars";
+import { actions, bodyOf, idleTasks, panesOf, type Project, useStore } from "./store";
 import { Verse } from "./Verse";
 import { fromHome, keys } from "./platform";
 
@@ -51,7 +52,7 @@ export function useHistory(project: Project | null | undefined) {
 
 export function Welcome() {
   return (
-    <div className="home">
+    <div className="home" data-ringed>
       <Verse />
       <h1>Abra um <b>projeto</b></h1>
       <p>Cada um tem suas conversas, seus terminais e sua cor.</p>
@@ -165,7 +166,7 @@ export function Caption() {
 export function ProjectHome({ project }: { project: Project }) {
   const history = useHistory(project);
   return (
-    <div className="home">
+    <div className="home" data-ringed={ringed(bodyOf(project)) || undefined}>
       <Heavens project={project} history={history} />
       <Verse />
       <h1>O que vamos fazer em <b>{project.name}</b>?</h1>

@@ -4,7 +4,7 @@ import { type CSSProperties, useContext, useEffect, useLayoutEffect, useRef, use
 import { deliver, homeId } from "./deliver";
 import { createEclipse } from "./eclipse";
 import { Header } from "./Header";
-import { discOf } from "./stars";
+import { discOf, ringed } from "./stars";
 import { ProjectHome, Welcome } from "./Home";
 import { leaves } from "./layout";
 import { Overlays } from "./Overlays";
@@ -14,7 +14,7 @@ import { RadioBar } from "./RadioBar";
 import { Side } from "./Side";
 import { Sidebar } from "./Sidebar";
 import { SkyContext, useSky } from "./sky";
-import { activity, currentProject, currentTab, currentTheme, useStore } from "./store";
+import { activity, bodyOf, currentProject, currentTab, currentTheme, useStore } from "./store";
 import { accentOf, corona } from "./theme";
 import { useSpotify } from "./useSpotify";
 import { mac } from "./platform";
@@ -91,6 +91,7 @@ function Eclipse() {
   const project = currentProject(state);
   const home = !currentTab(state);
   const theme = currentTheme(state);
+  const body = bodyOf(project);
   const doing = activity(state.projects.flatMap((p) => p.tabs.flatMap((t) => leaves(t.root))), state);
   const left = state.sidebar ? SIDEBAR : 0;
   const share = state.side && project ? 1 - state.sideWidth : 1;
@@ -104,23 +105,27 @@ function Eclipse() {
   useLayoutEffect(() => void (show.current = createEclipse(canvas.current!)), []);
   useLayoutEffect(() => {
     const stage = { w: (w - left) * share, h: h - HEADER };
-    const disc = discOf(stage.w, stage.h);
+    const disc = discOf(stage.w, stage.h, body);
     show.current?.({
       ...(home
         ? { x: left + disc.x, y: HEADER + disc.y, radius: disc.r, light: 1 }
+        : ringed(body)
+          ? { x: left + stage.w * 0.82, y: HEADER + stage.h * 0.13, radius: Math.min(stage.h * 0.2, stage.w * 0.2), light: busy ? 0.42 : 0.3 }
         : { x: left + stage.w * 0.86, y: HEADER + stage.h * 0.1, radius: stage.h * 0.34, light: busy ? 0.36 : 0.24 }),
       corona: corona(project?.corona ?? 0),
       theme,
+      body,
+      home,
       flare: doing === "waiting" ? 1 : 0,
       energy: doing === "working" ? 1 : 0,
       rest: doing === "done" ? 1 : 0,
       finished: state.finished,
-      moon,
+      moon: body === "moon" ? moon : null,
       // Next to text it would only be in the way, and frozen while nothing moves
       ...(home ? { rain, clouds, dusk } : { rain: 0, clouds: 0, dusk: 0 }),
       alive: home || busy,
     });
-  }, [w, h, left, home, project?.corona, doing, theme, share, state.finished, moon?.angle, moon?.south, rain, clouds, dusk]);
+  }, [w, h, left, home, project?.corona, body, doing, theme, share, state.finished, moon?.angle, moon?.south, rain, clouds, dusk]);
   return <canvas className="eclipse" ref={canvas} aria-hidden />;
 }
 

@@ -34,6 +34,32 @@ export function describe({ name, input }: Call, root: string): { verb: string; t
   }
 }
 
+/** What is going on, for a line under the title: "editando store.ts". */
+export function going({ name, input }: Call): string {
+  const file = nameOf(str(input.file_path ?? input.notebook_path));
+  const words = (verb: string, target: string) => [verb, target].filter(Boolean).join(" ");
+  if (name.startsWith("mcp__")) return words("usando", describe({ name, input }, "").verb);
+  switch (name) {
+    case "Bash": return words("rodando", str(input.command).trim().split("\n")[0].replace(/^cd \S+ *(&&|;) */, "") || "um comando");
+    case "Read": return words("lendo", file || "um arquivo");
+    case "Edit":
+    case "NotebookEdit": return words("editando", file || "um arquivo");
+    case "Write": return words("escrevendo", file || "um arquivo");
+    case "Grep": return words("buscando", str(input.pattern));
+    case "Glob": return "procurando arquivos";
+    case "WebFetch": return words("abrindo", host(str(input.url)));
+    case "WebSearch": return words("pesquisando", str(input.query));
+    case "Task":
+    case "Agent": return words("com um ajudante:", str(input.description)).replace(/:$/, "");
+    case "TodoWrite":
+    case "TaskCreate":
+    case "TaskUpdate": return "organizando as tarefas";
+    case "ExitPlanMode":
+    case "EnterPlanMode": return "planejando";
+    default: return words("usando", name);
+  }
+}
+
 /** The change a tool makes. Before it runs there is no patch, only what will be swapped. */
 export function hunks(tool: Call & Pick<Tool, "patch">): Hunk[] {
   if (tool.patch?.length) return tool.patch;

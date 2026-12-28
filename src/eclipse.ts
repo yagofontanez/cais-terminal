@@ -1,4 +1,5 @@
 import { pulse } from "./pulse";
+import { type Body, camera, lamps, ringed, viewOf } from "./stars";
 import type { Corona, Theme } from "./theme";
 
 const VERTEX = "attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }";
@@ -7,6 +8,11 @@ precision highp float;
 uniform vec2 center;
 uniform float radius, time, flow, light, flare, energy, rest, burst, height, day, ready, scale;
 uniform float beat, loud, turn, roll, real, rain, clouds, dusk;
+uniform float saturn, jupiter, hole; // which body it is, each 0 to 1, so one can turn into another
+uniform float tilt, lean, dawn;      // how the rings are seen, and how far the sun rose when the app opened
+uniform vec2 look;
+uniform vec4 lamp[4];                // who works on the rings: angle, lane, power
+uniform vec3 lampColor[4];
 uniform vec3 sun; // where its light comes from, for who looks at the moon with north up
 uniform sampler2D moon;
 uniform vec3 fire, halo, rim, top, bottom, canvas;
@@ -32,6 +38,45 @@ vec2 ground(vec2 p){
   bumped = vec3(bumped.x, bumped.y * cos(tilt) + bumped.z * sin(tilt), bumped.z * cos(tilt) - bumped.y * sin(tilt));
   return vec2(map.r, max(dot(bumped, normalize(sun)), 0.));
 }
+vec2 spin(vec2 v, float a){ return vec2(v.x * cos(a) - v.y * sin(a), v.x * sin(a) + v.y * cos(a)); }
+// The point of a gas planet under p, with its pole leaning towards the viewer
+vec3 globe(vec2 p, float lift){
+  vec3 n = vec3(p, sqrt(max(1. - dot(p, p), 0.)));
+  return vec3(n.x, n.y * cos(lift) + n.z * sin(lift), n.z * cos(lift) - n.y * sin(lift));
+}
+// Bands of cloud, stretched along the wind
+float bands(vec3 g, float wild){
+  float a = turn * 5.;
+  vec3 s = vec3(g.x * cos(a) + g.z * sin(a), g.y, g.z * cos(a) - g.x * sin(a));
+  float swirl = noise(s * vec3(3.5, 15., 3.5) + 9.) - .5 + (noise(s * vec3(9., 34., 9.)) - .5) * .5;
+  float v = g.y + swirl * .075 * wild;
+  float wide = noise(vec3(v * 7.5 + 40., 2., 3.)), thin = noise(vec3(v * 26. + 11., 5., 1.));
+  float c = smoothstep(.22, .78, wide) * .68 + thin * .32;
+  // The great spot, with a pale collar
+  vec2 at = vec2(atan(s.x, s.z), s.y + .36) / vec2(.30, .115);
+  float spot = length(at + swirl * .22);
+  return mix(c, mix(.98, .16, smoothstep(1., .72, spot)), smoothstep(1.35, 1.05, spot) * step(.5, wild));
+}
+// How much there is of each ring of Saturn, from the inside out: C, B, the Cassini division, A with its gap, and F
+float grooves(float x, float blur){
+  float fine = noise(vec3(x * 46., 1., 7.)) * .55 + mix(.5, noise(vec3(x * 130., 4., 2.)), smoothstep(.012, .003, blur)) * .3 + mix(.5, noise(vec3(x * 330., 8., 5.)), smoothstep(.005, .001, blur)) * .15;
+  float w = max(blur, .003);
+  #define SPAN(a, b) (smoothstep(a - w, a + w, x) * smoothstep(b + w, b - w, x))
+  float c = SPAN(1.24, 1.525) * (.10 + .22 * smoothstep(1.24, 1.52, x)) * (.35 + 1.3 * fine);
+  float b = SPAN(1.525, 1.95) * (.42 + .75 * fine) * (.72 + .28 * smoothstep(1.53, 1.68, x));
+  float gap = SPAN(1.95, 2.025) * .07;
+  float a = SPAN(2.025, 2.27) * (.36 + .42 * fine) * (1. - SPAN(2.208, 2.219) * .85);
+  float f = exp(-pow((x - 2.33) / max(.006, blur), 2.)) * .22;
+  return c + b + gap + a + f;
+}
+// Small round stars, in points, some brighter than others
+float stars(vec2 at, float size, float few){
+  vec2 cell = floor(at / size);
+  float here = hash(vec3(cell, few * 40.));
+  vec2 spot = .15 + .7 * vec2(hash(vec3(cell, 3.)), hash(vec3(cell, 5.)));
+  float away = length((fract(at / size) - spot) * size);
+  return step(few, here) * exp(-away * away * 2.6) * (.25 + .75 * hash(vec3(cell, 9.)));
+}
 // Thin slanted drops, in points so they look the same on any screen
 float drops(vec2 at, float size, float speed){
   at.x += at.y * .16;
@@ -44,24 +89,33 @@ float drops(vec2 at, float size, float speed){
 }
 void main(){
   vec2 p = (gl_FragCoord.xy - center) / radius;
+  vec2 q = spin(p, -lean); // as the rings lie
+  float discs = saturn + hole, plain = 1. - saturn - jupiter - hole;
+  p = spin(vec2(q.x, q.y / (1. - saturn * .075)), lean); // Saturn is flatter at the poles
   float r = length(p);
   vec2 dir = p / max(r, 1e-4);
   float d = max(r - 1., 0.), lr = log(max(r, .5));
   // Sampling noise by direction only stretches it into rays
   float big = noise(vec3(dir * 1.7 + 5., flow * .035));
-  float rays = noise(vec3(dir * 8. + 20., lr * .8 - flow * .06)) * .5
-             + noise(vec3(dir * 22. + 40., lr * 1.3 - flow * .1)) * .32
-             + noise(vec3(dir * 60. + 90., lr * 1.6 - flow * .14)) * .18;
-  float reach = mix(.4, 1.7, big) * (1. + energy * .45 + loud * .3 + beat * .8);
+  // The finer ones are gone before the light is, and none is seen on the disc, so both are spared
+  float close = 1. - smoothstep(.8, 1.4, d), rays = .5;
+  if (r > .97) {
+    rays = noise(vec3(dir * 8. + 20., lr * .8 - flow * .06)) * .5 + .25;
+    rays += close > 0. ? (noise(vec3(dir * 22. + 40., lr * 1.3 - flow * .1)) * .32 + noise(vec3(dir * 60. + 90., lr * 1.6 - flow * .14)) * .18 - .25) * close : 0.;
+  }
+  // The sun comes out by the bead and its light runs around the edge
+  float risen = smoothstep(1.15 - 2.6 * dawn, 1.75 - 2.6 * dawn, dot(dir, vec2(-.669, .743)));
+  float reach = mix(.4, 1.7, big) * (1. - discs * .38) * (1. + energy * .45 + loud * .3 + beat * .8);
   float outside = smoothstep(-1.2, 1.2, (r - 1.) * radius);
   float body = exp(-d / (.33 * reach)) * (.5 + 1.15 * (rays - .42) * min(d * 4., 1.) * 1.7);
   // The music pushes the rays out, and each beat runs along them from the edge
   float glow = max(body, 0.) * (1. + beat * .38) + beat * exp(-pow((d - .1) / .12, 2.)) * rays * .45;
+  glow *= risen;
   float bead = distance(p, vec2(-.669, .743)); // the diamond ring: last bead of sun at the edge
-  float spark = (exp(-pow(bead / .05, 2.)) * 1.3 + exp(-bead / .15) * .45) * (.8 + flare * (1.5 + .8 * sin(time * 3.2)));
+  float spark = (exp(-pow(bead / .05, 2.)) * 1.3 + exp(-bead / .15) * .45) * (.8 + flare * (1.5 + .8 * sin(time * 3.2))) * (1. - hole) * (dawn + 2.2 * sin(PI * dawn));
   // Working: a hot arc runs around the edge, with a tail behind it
   float behind = mod(atan(dir.y, dir.x) + time * .9, 2. * PI);
-  float arc = energy * exp(-behind / .8) * smoothstep(0., .12, behind) * (exp(-d / .022) + exp(-d / .13) * .55);
+  float arc = energy * (1. - discs) * exp(-behind / .8) * smoothstep(0., .12, behind) * (exp(-d / .022) + exp(-d / .13) * .55);
   // Finished: one ring of light leaves the disc
   float away = 1. - burst;
   float wave = away * away * (.25 + rays * 1.5) * smoothstep(0., .06, burst) * exp(-pow((r - 1. - burst * 1.5) / (.03 + burst * .22), 2.));
@@ -76,17 +130,72 @@ void main(){
   }
   float wet = rain > .01 ? drops(gl_FragCoord.xy / scale, 7., 1.5) * .7 + drops(gl_FragCoord.xy / scale + 90., 12., 1.15) : 0.;
 
-  vec2 soil = r < 1.02 ? ground(p / max(r, 1.)) : vec2(0.);
+  vec2 on = p / max(r, 1.);
+  vec2 soil = vec2(0.);
+  if (r < 1.02) {
+    if (plain > .01) soil += plain * ground(on);
+    if (jupiter > .01) {
+      vec3 g = globe(on, .06);
+      soil += jupiter * vec2(pow(bands(g, 1.), 1.5) * 1.5 - .08, max(dot(vec3(on, sqrt(max(1. - dot(on, on), 0.))), normalize(vec3(-.40, .46, .79))), 0.) * 1.1);
+    }
+    // Lit by its rings from below, since the sun is behind it
+    if (saturn > .01) soil += saturn * vec2(bands(globe(spin(on, -lean), asin(clamp(tilt, 0., 1.))), .25) * .8, .60 - .22 * q.y);
+  }
   float edge = pow(clamp(r, 0., 1.), 7.);
   // At night the ground is only hinted at, so text on it stays readable. A thin phase can shine more than a full one
   float shine = mix(.27 * soil.y * soil.y, mix(.62, .27, smoothstep(-.4, 1., sun.z)) * pow(soil.y, 1.3), real);
-  vec3 dark = mix(vec3(.62), rim, .45) * (.22 + soil.x) * (.012 + shine) + (fire * .12 + halo * .14) * edge;
-  dark = mix(vec3(0.), dark, ready);
+  vec3 dark = mix(vec3(.62), rim, .45) * (.22 + soil.x) * (.012 + shine) + (fire * .12 + halo * .14) * edge * risen;
+  dark = mix(vec3(0.), dark, mix(1., ready, plain)) * (1. - hole);
 
-  vec3 night = sky + (1. - outside) * dark + outside * (halo * exp(-d / 1.5) * .4 + fire * glow * .95 + rim * exp(-d / .03) * (.85 + rest * .7) + mix(rim, vec3(1.), .35) * arc * 1.7 + mix(fire, rim, .35) * wave * 1.1);
+  // What goes around: the rings, or the hot disk of a black hole
+  vec3 lit = vec3(0.);
+  float dense = 0., front = step(q.y, 0.);
+  if (discs > .01) {
+    float x = length(vec2(q.x, q.y / tilt));
+    float blur = length(vec2(q.x, q.y / (tilt * tilt))) / max(x, .01) / radius;
+    float angle = atan(-q.y / tilt, q.x);
+    if (saturn > .01 && x > 1.2 && x < 2.4) {
+      float much = grooves(x, blur);
+      // The shadow of the planet, away from the sun behind it
+      vec3 at = vec3(spin(q, lean), -q.y / tilt * sqrt(1. - tilt * tilt)), from = normalize(vec3(-.60, .52, -.61));
+      float along = dot(at, from);
+      float shade = smoothstep(-.05, .1, along) + (1. - smoothstep(-.05, .1, along)) * smoothstep(.95, 1.06, length(at - along * from));
+      float near = exp(-length(at.xy - vec2(-.669, .743)) / 1.25);
+      vec3 color = mix(mix(fire, rim, .22), mix(rim, vec3(1.), .15), smoothstep(1.3, 1.85, x) * .54);
+      lit += saturn * color * much * (.045 + shade * (.34 + 1.25 * near)) * smoothstep(0., .8, dawn);
+      dense += saturn * min(much * 1.05, .94);
+    }
+    if (hole > .01 && x > 1.1 && x < 3.) {
+      vec2 way = spin(vec2(cos(angle), sin(angle)), -flow * .16) * x;
+      float hot = noise(vec3(way * 2.1, x * 7.)) * .5 + noise(vec3(way * 4.5, x * 21.)) * .3 + noise(vec3(way * 2., x * 60.)) * .2;
+      float much = smoothstep(1.32, 1.55, x) * smoothstep(2.75, 1.7, x) * smoothstep(.18, .75, hot);
+      // The side that comes towards the viewer is brighter
+      lit += hole * mix(fire, mix(rim, vec3(1.), .5), smoothstep(2.3, 1.45, x) * hot * 1.35) * much * (1. - .55 * cos(angle)) * 1.5 * smoothstep(0., .8, dawn);
+      dense += hole * much * .85;
+    }
+    for (int i = 0; i < 4; i++) {
+      if (lamp[i].z < .01) continue;
+      float past = mod(lamp[i].x - angle, 2. * PI), ahead = min(past, 2. * PI - past);
+      float trail = exp(-past / .6) * smoothstep(0., .09, past) + exp(-ahead * ahead / .010) * .95;
+      float across = (x - lamp[i].y) / .16;
+      lit += lampColor[i] * lamp[i].z * trail * exp(-across * across) * (.16 + dense * 1.25) * smoothstep(1.2, 1.3, x);
+    }
+    // The far half passes behind, and near a black hole it is the bent light that shows
+    float shown = max(front, outside * mix(1., smoothstep(1., 1.3, r), hole));
+    lit *= shown;
+    dense *= shown;
+  }
+  // Light of the far side of the disk, bent over the black hole, and the thin ring at its edge
+  if (hole > .01) {
+    float bent = exp(-pow((r - 1.17) / .085, 2.)) * (.55 + .45 * dir.y) * (.55 + .9 * noise(vec3(spin(dir, -flow * .1) * 3., r * 22.)));
+    lit += hole * (1. - dense * front) * smoothstep(0., .8, dawn) * (mix(fire, rim, .55) * bent * (1. - .4 * dir.x) * 1.25 + mix(rim, vec3(1.), .5) * exp(-abs(r - 1.025) / .012) * 1.1);
+  }
+
+  vec3 night = sky + (1. - outside) * dark + outside * (halo * exp(-d / 1.5) * .4 * dawn + fire * glow * .95 * (1. - hole * .6) + rim * exp(-d / .03) * (.85 + rest * .7) * risen * (1. - hole) + mix(rim, vec3(1.), .35) * arc * 1.7 + mix(fire, rim, .35) * wave * 1.1);
   night += spark * mix(vec3(1., .95, .88), rim, .4);
-  vec2 cell = floor(gl_FragCoord.xy / 2.);
-  night += step(.9986, hash(vec3(cell, 7.))) * hash(vec3(cell, 3.)) * smoothstep(1.3, 2.2, r) * .4 * (1. - clouds * .85);
+  vec2 far = gl_FragCoord.xy / scale;
+  night += (stars(far + look * 3., 17., .955) * .5 + stars(far + look * 7. + 400., 46., .86) * .75) * mix(vec3(1.), rim, .5) * smoothstep(1.05, 1.9, r) * (1. - clouds * .85);
+  night = night * (1. - dense * .72) + lit * (1. + rest * .35);
   night += outside * low * (vec3(1., .42, .2) * .42 + fire * .16);
   // Clouds pass in front of the corona, which lights them from behind
   float seen = veil * mix(.35, 1., outside);
@@ -98,14 +207,17 @@ void main(){
   vec3 paper = mix(sky, vec3(1.), .7);
   vec3 noon = mix(sky, mix(fire, vec3(1.), .72), exp(-d / 1.1) * .6);
   noon = mix(noon, mix(fire, vec3(1.), .18), clamp(glow * .95, 0., .85));
-  noon = mix(noon, fire, exp(-d / .02) * .7);
+  noon = mix(noon, fire, exp(-d / .02) * .7 * risen);
   noon = mix(noon, fire, clamp(arc * .9 + wave * .5 + rest * exp(-d / .04) * .35, 0., .9));
   vec3 shadow = mix(sky, mix(fire, halo, .35), .30) * .80;
-  vec3 pale = mix(shadow, vec3(1.), clamp(.12 + soil.y * 1.08, 0., 1.)) * mix(mix(vec3(.74), fire, .16) * 1.06, vec3(1.04), soil.x);
+  vec3 pale = mix(shadow, vec3(1.), clamp(.12 + soil.y * 1.08 + saturn * .28 + hole, 0., 1.)) * mix(mix(vec3(.74), fire, .16) * 1.06, vec3(1.04), soil.x);
   pale = mix(pale, mix(fire, vec3(1.), .55), edge * .35);
-  noon = mix(mix(paper, pale, ready), noon, outside);
-  noon = mix(noon, mix(fire, vec3(1.), .35), clamp(exp(-bead / .13) * (.35 + flare * .5), 0., 1.));
-  noon = mix(noon, vec3(1.), clamp(exp(-pow(bead / .05, 2.)) * 1.2, 0., 1.));
+  noon = mix(mix(paper, mix(pale, paper, hole), mix(1., ready, plain)), noon, outside);
+  noon = mix(noon, mix(fire, vec3(1.), .35), clamp(exp(-bead / .13) * (.35 + flare * .5), 0., 1.) * (1. - hole));
+  noon = mix(noon, vec3(1.), clamp(exp(-pow(bead / .05, 2.)) * 1.2, 0., 1.) * (1. - hole));
+  // Rings are ink here, darker where there is more of them
+  float ink = 1. - exp(-dot(lit, vec3(.4)) * mix(1.5, .8, hole));
+  noon = mix(noon, mix(mix(fire, sky, .55), mix(fire, halo, .22), ink), clamp(dense * .72 + ink * .45, 0., .92) * mix(1., .8, hole));
 
   noon = mix(noon, mix(vec3(1., .72, .5), fire, .25), low * .5 * outside);
   noon = mix(noon, mix(sky * .86, halo, .12), veil * .42 * mix(.3, 1., outside));
@@ -124,6 +236,9 @@ export type Scene = {
   flare: number; energy: number; rest: number;
   /** How many answers ended so far: a wave leaves the disc each time it goes up. */
   finished: number;
+  body: Body;
+  /** On the start screen. Going to a conversation or back, the camera flies past the rings. */
+  home: boolean;
   /** The moon of today, `angle` degrees away from the sun; without it the moon only turns slowly. */
   moon: { angle: number; south: boolean } | null;
   /** Weather, each 0 to 1. */
@@ -167,7 +282,7 @@ export function createEclipse(canvas: HTMLCanvasElement) {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(gl.getAttribLocation(program, "p"), 2, gl.FLOAT, false, 0, 0);
     uniforms = Object.fromEntries(
-      ["center", "time", "flow", "burst", "height", "radius", "light", "flare", "energy", "rest", "day", "ready", "scale", "beat", "loud", "turn", "roll", "real", "sun", "rain", "clouds", "dusk", ...COLORS].map((n) => [n, gl.getUniformLocation(program, n)]),
+      ["center", "time", "flow", "burst", "height", "radius", "light", "flare", "energy", "rest", "day", "ready", "scale", "beat", "loud", "turn", "saturn", "jupiter", "hole", "tilt", "lean", "dawn", "look", "lamp", "lampColor", "roll", "real", "sun", "rain", "clouds", "dusk", ...COLORS].map((n) => [n, gl.getUniformLocation(program, n)]),
     );
   };
   setup();
@@ -200,11 +315,22 @@ export function createEclipse(canvas: HTMLCanvasElement) {
   const felt = { beat: 0, loud: 0 };
   /** How far the wave went, from 0 to 1. */
   let burst = 1;
+  /** The same for the sunrise when the app opens, and for the flight between screens. */
+  let dawn = calm.matches ? 1 : 0;
+  let trip = 1;
+  /** Where the pointer is, from -1 to 1. Near things follow it more than far ones. */
+  const pointer = { x: 0, y: 0 };
+  window.addEventListener("pointermove", (e) => {
+    pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+    pointer.y = (e.clientY / window.innerHeight) * 2 - 1;
+  }, { passive: true });
 
   const goals = (s: Scene): Record<string, number[]> => ({
     ...Object.fromEntries(NUMBERS.map((k) => [k, [s[k]]])),
     day: [s.theme.light ? 1 : 0],
     ready: [image.naturalWidth ? 1 : 0],
+    saturn: [s.body === "saturn" ? 1 : 0], jupiter: [s.body === "jupiter" ? 1 : 0], hole: [s.body === "hole" ? 1 : 0],
+    tilt: [viewOf(s.body, s.home).tilt], lean: [viewOf(s.body, s.home).lean],
     ...moonLight(s.moon),
     fire: rgb(s.corona.fire), halo: rgb(s.corona.halo), rim: rgb(s.corona.rim),
     top: rgb(s.theme.sky[0]), bottom: rgb(s.theme.sky[1]), canvas: rgb(s.theme.canvas),
@@ -215,12 +341,14 @@ export function createEclipse(canvas: HTMLCanvasElement) {
     if (!target) return;
     const goal = goals(target);
     const elapsed = Math.min(t - last, 100) / 1000;
-    let moving = burst < 1;
-    // Slow drift does not need 60 frames per second; movement does.
+    const { look } = camera;
+    const [lookX, lookY] = target.home && !calm.matches ? [pointer.x, pointer.y] : [0, 0];
+    let moving = burst < 1 || dawn < 1 || trip < 1 || Math.abs(lookX - look.x) + Math.abs(lookY - look.y) > 0.004;
+    // Slow drift does not need 60 frames per second, and even less while nobody works or next to text; movement does.
     for (const key in goal)
       goal[key].forEach((g, i) => (moving ||= Math.abs(g - now[key][i]) > (Math.abs(g) + 1) * 0.0015));
     const music = !calm.matches && (pulse.beat > 0.01 || pulse.loud > 0.01 || felt.beat > 0.01 || felt.loud > 0.01);
-    if (!moving && !music && t - last < 38) return void (frame = requestAnimationFrame(draw));
+    if (!moving && !music && t - last < (target.home && (now.energy[0] > 0.1 || now.rain[0] > 0.01) ? 38 : 58)) return void (frame = requestAnimationFrame(draw));
     last = t;
     if (!calm.matches) {
       time += elapsed;
@@ -229,17 +357,39 @@ export function createEclipse(canvas: HTMLCanvasElement) {
       felt.loud += (pulse.loud - felt.loud) * (1 - Math.exp(-elapsed * 5));
     }
     burst = Math.min(1, burst + elapsed / 2.4);
+    dawn = Math.min(1, dawn + elapsed / 1.3);
+    trip = Math.min(1, trip + elapsed / 1.25);
+    const chase = calm.matches ? 1 : 1 - Math.exp(-elapsed * 4);
+    look.x += (lookX - look.x) * chase;
+    look.y += (lookY - look.y) * chase;
     const side = Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
     if (!target.moon) turn += calm.matches ? 0 : elapsed * 0.008;
     else turn = Math.abs(side - turn) < 0.002 || calm.matches ? side : turn + (side - turn) * (1 - Math.exp(-elapsed * 3));
     moving ||= !!target.moon && turn !== side;
-    const ease = moving && !calm.matches ? 1 - Math.exp(-elapsed * 5.5) : 1;
+    const ease = moving && !calm.matches ? 1 - Math.exp(-elapsed * (trip < 1 ? 3.6 : 5.5)) : 1;
     for (const key in goal) now[key] = now[key].map((v, i) => v + (goal[key][i] - v) * ease);
 
+    fit();
     const scale = canvas.width / canvas.clientWidth;
     gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.uniform2f(uniforms.center, now.x[0] * scale, canvas.height - now.y[0] * scale);
-    gl.uniform1f(uniforms.radius, now.radius[0] * scale);
+    // Halfway the camera is close to the rings and level with them
+    const close = Math.sin(Math.PI * trip) ** 2;
+    const open = ringed(target.body) ? 1 - close * 0.86 : 1;
+    camera.x = now.x[0] - look.x * 9;
+    camera.y = now.y[0] - look.y * 6;
+    camera.r = now.radius[0] * (1 + close * (ringed(target.body) ? 0.95 : 0.2));
+    camera.tilt = now.tilt[0] >= 0.99 ? 1 : now.tilt[0] * open + look.y * 0.022 * (1 - now.tilt[0]);
+    camera.lean = now.lean[0] + look.x * 0.022 * (1 - now.tilt[0]);
+    gl.uniform2f(uniforms.center, camera.x * scale, canvas.height - camera.y * scale);
+    gl.uniform1f(uniforms.radius, camera.r * scale);
+    gl.uniform1f(uniforms.tilt, Math.max(0.02, camera.tilt));
+    gl.uniform1f(uniforms.lean, camera.lean);
+    gl.uniform1f(uniforms.dawn, 1 - (1 - dawn) ** 2);
+    gl.uniform2f(uniforms.look, look.x, -look.y);
+    // Next to a conversation nobody is drawn on the rings, but work still runs along them
+    const lit = target.home ? lamps.list.slice(0, 4) : [{ angle: time * 0.45, lane: 1.8, color: target.corona.accent, power: now.energy[0] }];
+    gl.uniform4fv(uniforms.lamp, Array.from({ length: 4 }, (_, i) => (lit[i] ? [lit[i].angle, lit[i].lane, lit[i].power, 0] : [0, 0, 0, 0])).flat());
+    gl.uniform3fv(uniforms.lampColor, Array.from({ length: 4 }, (_, i) => rgb(lit[i]?.color ?? "#000000")).flat());
     gl.uniform1f(uniforms.height, canvas.height);
     gl.uniform1f(uniforms.time, time);
     gl.uniform1f(uniforms.flow, flow);
@@ -249,7 +399,7 @@ export function createEclipse(canvas: HTMLCanvasElement) {
     gl.uniform1f(uniforms.loud, calm.matches ? 0 : felt.loud);
     gl.uniform1f(uniforms.turn, turn);
     gl.uniform3fv(uniforms.sun, now.sun);
-    for (const k of ["light", "flare", "energy", "rest", "day", "ready", "roll", "real", "rain", "clouds", "dusk"]) gl.uniform1f(uniforms[k], now[k][0]);
+    for (const k of ["light", "flare", "energy", "rest", "day", "ready", "saturn", "jupiter", "hole", "roll", "real", "rain", "clouds", "dusk"]) gl.uniform1f(uniforms[k], now[k][0]);
     for (const k of COLORS) gl.uniform3fv(uniforms[k], now[k]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (moving || (target.alive && !calm.matches)) frame = requestAnimationFrame(draw);
@@ -258,20 +408,24 @@ export function createEclipse(canvas: HTMLCanvasElement) {
     if (!frame) frame = requestAnimationFrame(draw);
   };
 
-  const resize = () => {
-    const scale = Math.min(window.devicePixelRatio, 1.5);
-    canvas.width = Math.round(canvas.clientWidth * scale);
-    canvas.height = Math.round(canvas.clientHeight * scale);
-    wake();
+  /** Every pixel of the screen on the start screen; next to text it is dim, and fewer save battery. */
+  const fit = () => {
+    const scale = Math.min(window.devicePixelRatio, target && !target.home && trip === 1 ? 1.5 : 2);
+    const [w, h] = [Math.round(canvas.clientWidth * scale), Math.round(canvas.clientHeight * scale)];
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
   };
-  new ResizeObserver(resize).observe(canvas);
+  new ResizeObserver(() => (fit(), wake())).observe(canvas);
   canvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
   canvas.addEventListener("webglcontextrestored", () => (setup(), upload(), wake()));
 
   return (scene: Scene) => {
     // On resize the disc should stick to its place instead of chasing it
     if (!target) now = goals(scene);
-    else if (scene.finished > target.finished && !calm.matches) burst = 0;
+    else if (!calm.matches) {
+      if (scene.finished > target.finished) burst = 0;
+      if (scene.home !== target.home) trip = 0;
+    }
     target = scene;
     wake();
   };

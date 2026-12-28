@@ -72,7 +72,7 @@ const Entry = memo(function Entry({ item, root }: { item: Item; root: string }) 
         </div>
       );
     case "text":
-      return <div className="answer"><Markdown text={item.text} />{!item.live && <Copy text={item.text} />}</div>;
+      return <div className="answer"><Markdown text={item.text} live={!!item.live} />{!item.live && <Copy text={item.text} />}</div>;
     case "thinking":
       return item.text ? <details className="thinking"><summary>Raciocínio</summary><Markdown text={item.text} /></details> : null;
     case "tool":

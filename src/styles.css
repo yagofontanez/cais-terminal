@@ -81,8 +81,12 @@ aside {
   min-height: 0;
   padding: 0 8px 8px;
   border-right: 1px solid color-mix(in srgb, var(--tint) 10%, transparent);
-  background: color-mix(in srgb, var(--deep) 90%, transparent);
+  /* Glass: the light of the scene comes through */
+  background: color-mix(in srgb, var(--deep) 58%, transparent);
+  backdrop-filter: blur(34px) saturate(1.7);
+  -webkit-backdrop-filter: blur(34px) saturate(1.7);
 }
+aside::after { content: ""; position: absolute; top: 0; right: -1px; bottom: 0; width: 1px; background: linear-gradient(transparent 4%, color-mix(in srgb, var(--accent) 62%, transparent) 38%, transparent 80%); pointer-events: none; }
 /* The sidebar button stays in the same spot whether the sidebar is open or not */
 .top { display: flex; padding-left: calc(var(--corner) - 8px); align-items: center; height: 52px; flex: none; }
 .search { flex: none; height: 34px; padding: 0 10px; border-radius: 9px; color: var(--muted); }
@@ -90,15 +94,34 @@ aside {
 .search kbd { margin-left: auto; }
 nav { flex: 1; min-height: 0; overflow-y: auto; margin: 10px -8px 8px; padding: 0 8px; scrollbar-width: none; }
 nav > p { padding: 8px 10px; color: var(--faint); }
-.group + .group { margin-top: 14px; }
+.group { border-radius: 13px; }
+.group + .group { margin-top: 4px; }
+.group[data-current] { margin-block: 6px; padding: 4px; margin-inline: -4px; background: color-mix(in srgb, var(--c) 7%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 12%, transparent); }
+.group[data-current]:first-child { margin-top: 0; }
 .row { position: relative; }
 .row-main { width: 100%; height: 32px; gap: 10px; padding: 0 10px; border-radius: 9px; }
 .row-main:hover { background: var(--hover); }
 .row-main[aria-current] { background: color-mix(in srgb, var(--c) 13%, transparent); color: var(--text); }
 .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project .row-main { font-weight: 550; }
-.project kbd { font-weight: 400; opacity: 0; }
-[data-command] .project kbd { opacity: 1; }
+.group:not([data-current]) .project .label { color: color-mix(in srgb, var(--text) 78%, transparent); }
+.project .row-main { padding-left: 8px; }
+.project small { font-weight: 400; font-size: 12px; color: var(--faint); }
+.project kbd { font-weight: 400; display: none; }
+[data-command] .project kbd { display: inline; }
+[data-command] .project small { display: none; }
+/* Conversations hang from their project by a thread, and light runs down it to who is working */
+.tabs { position: relative; animation: unfold 0.32s ease-out; }
+@keyframes unfold { from { opacity: 0; translate: 0 -6px; } }
+.thread { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.thread path { fill: none; stroke: color-mix(in srgb, var(--c) 42%, transparent); stroke-width: 1; }
+.spark { position: absolute; left: 0; top: 0; width: 5px; height: 5px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px 2px var(--c); offset-rotate: 0deg; offset-distance: 0; pointer-events: none; animation: descend 2.2s cubic-bezier(.45, 0, .4, 1) infinite; }
+@keyframes descend { 0% { offset-distance: 0%; opacity: 0; } 15%, 75% { opacity: 1; } 90%, 100% { offset-distance: 100%; opacity: 0; } }
+.tab .row-main { height: 100%; padding-left: 34px; }
+.tab .row-main > svg { width: 15px; height: 15px; }
+.tab .row-side { top: calc(50% - 11px); }
+.doing { display: block; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; line-height: 1.3; color: var(--faint); }
+.tab[data-is="waiting"] .doing { color: var(--c); }
 .tab .row-main { color: var(--muted); }
 .tab .row-main:hover, .tab .row-main[aria-current], .tab[data-is="waiting"] .row-main { color: var(--text); }
 .tab .row-main[aria-current] > svg { color: var(--c); }
@@ -119,7 +142,28 @@ nav > p { padding: 8px 10px; color: var(--faint); }
   background: var(--disc);
   box-shadow: 0 0 0 1.5px var(--c), 0 0 9px 1px var(--c);
 }
-.group:not([data-current]) .moon { box-shadow: 0 0 0 1.5px var(--c); }
+
+.planet { flex: none; width: 26px; height: 26px; margin: -2px 0; border-radius: 50%; overflow: visible; }
+.planet path { fill: none; }
+.planet .disc { fill: var(--disc); stroke: var(--c); stroke-width: 1.3; }
+.planet .ring { stroke: var(--c); stroke-width: 1.7; opacity: 0.75; }
+.planet .run { stroke: none; }
+.planet .cloud { stroke: var(--c); stroke-width: 1.3; opacity: 0.55; }
+.planet .crescent { fill: var(--c); }
+.planet[data-body="hole"] .ring { stroke-width: 1; opacity: 1; }
+.planet[data-body="hole"] .disc { stroke-width: 1; }
+.planet .halo { fill: none; stroke: var(--c); stroke-width: 2.2; opacity: 0.5; }
+/* Without rings of their own, one appears to tell something */
+.planet:is([data-body="moon"], [data-body="jupiter"]) .ring { display: none; }
+.planet:is([data-body="moon"], [data-body="jupiter"])[data-is] .ring { display: inline; stroke-width: 1; }
+.planet[data-is="working"] .ring { opacity: 0.45; }
+.planet[data-is="working"] .run { stroke: color-mix(in srgb, var(--c) 65%, var(--text)); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 26 74; animation: lap 1.9s linear infinite; }
+.planet[data-is="waiting"] { animation: call 1.6s ease-in-out infinite; }
+.planet[data-is="waiting"] .ring { opacity: 1; }
+[data-mode="dark"] .planet[data-is="waiting"] .ring { stroke: color-mix(in srgb, var(--c) 45%, #fff4e2); }
+.planet[data-is="done"] .ring { stroke: var(--ok); opacity: 1; }
+@keyframes lap { to { stroke-dashoffset: -100; } }
+@keyframes call { 0%, 100% { box-shadow: 0 0 16px 2px color-mix(in srgb, var(--c) 70%, transparent); } 50% { box-shadow: 0 0 4px 0 color-mix(in srgb, var(--c) 40%, transparent); } }
 
 /* Shape carries the meaning too: arc = working, bright bead = needs you, ring = finished */
 .signal { flex: none; width: 10px; height: 10px; border-radius: 50%; }
@@ -439,6 +483,10 @@ main > header { container: top / inline-size; }
 .home { height: 100%; overflow-y: auto; display: flex; flex-direction: column; align-items: center; padding: 0 28px 28px; scrollbar-width: none; }
 .home::before { content: ""; flex: 0 1 27%; }
 .home:has(.starts)::before { flex-basis: 31%; }
+/* With rings the body is smaller and higher, and the near side of them passes between the title and the field */
+.home[data-ringed]::before { flex-basis: 24%; }
+.home[data-ringed] .composer, .home[data-ringed] .starts { margin-top: clamp(40px, 16vh, 170px); }
+.home[data-ringed] h1 { max-width: min(400px, max(260px, 46vh), 100%); }
 .home h1 { max-width: min(560px, 100%); font-size: 30px; font-weight: 380; line-height: 1.2; letter-spacing: -0.03em; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
 .home h1 b { font-weight: 620; }
 .home > p { margin-top: 12px; font-size: 15px; color: var(--muted); text-align: center; }
@@ -521,6 +569,11 @@ main > header { container: top / inline-size; }
 /* Conversations in the sky, behind the text: open ones orbit the moon, past ones are stars */
 .home { isolation: isolate; }
 .heavens { position: absolute; z-index: -1; inset: 0; overflow: hidden; }
+.far, .far svg { position: absolute; inset: 0; }
+.far { pointer-events: none; }
+.far .star { pointer-events: auto; }
+.body { transition: opacity 0.35s; }
+.body[data-behind] { opacity: 0; }
 .heavens svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .heavens line { stroke: var(--accent); stroke-width: 1; opacity: 0.2; }
 .star { position: absolute; width: 24px; height: 24px; margin: -12px; justify-content: center; border-radius: 50%; }
@@ -535,6 +588,7 @@ main > header { container: top / inline-size; }
 .body:hover::before { opacity: 1; }
 .body[data-is="working"]::before { width: 9px; height: 9px; opacity: 1; box-shadow: 0 0 18px 4px var(--c); }
 .body[data-is="working"]::after { content: ""; position: absolute; right: 14px; top: 12.5px; width: 46px; height: 3px; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--c)); opacity: 0.75; pointer-events: none; }
+.heavens[data-ringed] .body[data-is="working"]::after { display: none; } /* the rings light up instead */
 .body[data-is="waiting"]::before { width: 11px; height: 11px; opacity: 1; background: var(--bead); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 45%, transparent), 0 0 20px 6px var(--c); animation: bead 1.6s ease-in-out infinite; }
 .body[data-is="done"]::before { width: 11px; height: 11px; opacity: 1; background: none; border: 2px solid var(--ok); }
 .tip { position: absolute; z-index: 1; display: grid; width: max-content; max-width: 240px; translate: 18px -50%; padding: 7px 11px; border: 1px solid var(--border); border-radius: 11px; background: var(--raise); box-shadow: 0 10px 30px var(--shadow); pointer-events: none; }
@@ -581,6 +635,25 @@ main > header { container: top / inline-size; }
 @container chat (max-width: 460px) { .spent span { display: none; } .composer-bar { gap: 4px; } .dock { padding-inline: 12px; } }
 .to-end { position: absolute; z-index: 3; bottom: calc(100% + 8px); left: 50%; translate: -50%; gap: 4px; height: 30px; padding: 0 9px 0 13px; border: 1px solid var(--border); border-radius: 15px; background: var(--raise); font-size: 13px; }
 .to-end:hover { background: color-mix(in srgb, var(--tint) 14%, var(--raise)); }
+
+/* The body lights the edges on its side: from above on the start screen, from the top right in a conversation */
+.composer::before, .ask::before, .said > .prose::before, .queue::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  padding: 1px;
+  border-radius: inherit;
+  background: radial-gradient(circle var(--reach, 420px) at var(--from, 88% -90px), color-mix(in srgb, var(--accent) 60%, var(--bead)), color-mix(in srgb, var(--accent) 45%, transparent) 45%, transparent);
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+.ask, .said > .prose, .queue { position: relative; }
+.home .composer { --from: 50% -120px; --reach: 360px; }
+.said > .prose { --from: 100% -30px; --reach: 150px; }
+/* Words of an answer are lit when they arrive, and settle */
+.fresh { animation: arrive 1.1s ease-out; }
+@keyframes arrive { from { color: var(--accent); text-shadow: 0 0 14px var(--accent); opacity: 0.25; } 30% { opacity: 1; } }
 
 /* What you said is lit by the corona */
 .said { align-self: flex-end; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: 84%; margin-top: 14px; }
@@ -782,6 +855,14 @@ dialog::backdrop { background: var(--shade); }
 .appearance { margin: 11vh auto auto; width: min(620px, calc(100vw - 40px)); max-height: 80vh; overflow-y: auto; padding: 24px; border-radius: 18px; scrollbar-width: none; }
 .appearance h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
 .appearance h2 { margin-top: 20px; font-size: 13px; font-weight: 550; }
+.bodies { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 6px 0 2px; }
+.bodies button { flex-direction: column; gap: 4px; padding: 8px 4px 7px; border-radius: 10px; font-size: 11.5px; line-height: 1.2; text-align: center; color: var(--muted); }
+.bodies button:hover { background: var(--hover); color: var(--text); }
+.bodies button[aria-checked="true"] { background: var(--active); color: var(--text); }
+.appearance .bodies { gap: 8px; }
+.appearance .bodies button { padding: 14px 6px 11px; border: 1px solid var(--line); border-radius: 14px; font-size: 12.5px; }
+.appearance .bodies button[aria-checked="true"] { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.appearance .bodies .planet { width: 46px; height: 46px; }
 .appearance .hues { grid-template-columns: repeat(12, 1fr); padding: 10px 0 0; }
 .themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 12px; margin-top: 16px; }
 .themes button { flex-direction: column; align-items: stretch; gap: 7px; border-radius: 14px; color: var(--muted); }
@@ -791,11 +872,10 @@ dialog::backdrop { background: var(--shade); }
 .themes button:focus-visible { outline: 0; }
 .themes button:focus-visible .skies { outline: 2px solid var(--text); outline-offset: 2px; }
 /* A still eclipse, so eight previews cost nothing */
-.sky { position: relative; flex: 1; background: radial-gradient(circle at 50% 58%, var(--disc) 27px, var(--rim) 27.5px, color-mix(in srgb, var(--fire) 72%, var(--sky)) 30px, color-mix(in srgb, var(--fire) 24%, var(--sky)) 52px, var(--sky) 92px); }
-/* Centered where the gradient puts the disc */
-.sky::after { content: ""; position: absolute; left: 50%; top: 58%; width: 54px; height: 54px; margin: -27px; background: url(./moon-disc.webp) center / 100%; opacity: 0.3; }
-.sky[data-light]::after { opacity: 0.55; }
-.sky[data-light] { --rim: var(--fire); }
+.sky { position: relative; flex: 1; background: radial-gradient(circle at 50% 52%, color-mix(in srgb, var(--fire) 62%, var(--sky)) 18px, color-mix(in srgb, var(--fire) 20%, var(--sky)) 40px, var(--sky) 76px); }
+.sky .planet { position: absolute; left: 50%; top: 52%; width: 92px; height: 92px; margin: -46px; filter: drop-shadow(0 0 9px color-mix(in srgb, var(--fire) 70%, transparent)); }
+.sky .planet .disc { stroke-width: 0.5 !important; }
+.sky .planet .ring { stroke-width: 1.3; }
 
 .ambient { width: min(520px, calc(100vw - 40px)); }
 .ambient section { margin-top: 22px; }
@@ -897,4 +977,6 @@ dialog::backdrop { background: var(--shade); }
 @media (prefers-reduced-motion: reduce) {
   :root, .cover, .composer { transition: none; }
   .signal { animation-duration: 3s !important; }
+  .planet, .planet .run, .spark, .tabs, .fresh { animation: none !important; }
+  .spark { opacity: 0 !important; }
 }

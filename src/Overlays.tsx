@@ -7,9 +7,11 @@ import { ago, useHistory } from "./Home";
 import { AgentIcon, AmbientIcon, BranchIcon, ClaudeIcon, CoinIcon, DeployIcon, FolderIcon, GlobeIcon, HistoryIcon, MusicIcon, ShellIcon, SplitIcon, ThemeIcon } from "./icons";
 import { score } from "./search";
 import { play, SOUNDS, soundPlaying, stop } from "./sounds";
-import { actions, currentProject, getState, type Overlay, type Project, useStore } from "./store";
+import { bodyOf, actions, currentProject, getState, type Overlay, type Project, useStore } from "./store";
+import { Planet } from "./Planet";
 import { Moon } from "./Sidebar";
-import { accentOf, corona, CORONAS, resolveTheme, type Theme, THEMES } from "./theme";
+import { BODIES, BODY_NAMES } from "./stars";
+import { corona, CORONAS, resolveTheme, type Theme, THEMES } from "./theme";
 import { UsageContent } from "./UsageDialog";
 import { useKnown } from "./deploys";
 import { PictureContent } from "./PictureViewer";
@@ -157,7 +159,7 @@ function Palette() {
           key: p.id,
           group: "Projetos abertos",
           label: p.name,
-          icon: <Moon of={p.corona} />,
+          icon: <Planet of={p.corona} body={bodyOf(p)} />,
           run: () => actions.selectProject(p.id),
         })),
       ...commands,
@@ -195,14 +197,22 @@ const Colors = ({ project }: { project: Project }) => (
   </div>
 );
 
+const Bodies = ({ project }: { project: Project }) => (
+  <div className="bodies" role="radiogroup" aria-label="Astro do projeto">
+    {BODIES.map((body) => (
+      <button key={body} role="radio" aria-checked={body === bodyOf(project)} title={BODY_NAMES[body]} onClick={() => actions.updateProject(project.id, { body })}><Planet of={project.corona} body={body} /><span>{BODY_NAMES[body]}</span></button>
+    ))}
+  </div>
+);
+
 function Appearance() {
   const state = useStore();
   const project = currentProject(state);
   const color = corona(project?.corona ?? 0);
-  const preview = (t: Theme) => ({ "--sky": t.sky[1], "--disc": t.canvas, "--fire": color.fire, "--rim": t.light ? accentOf(color, t) : color.rim }) as CSSProperties;
+  const preview = (t: Theme) => ({ "--sky": t.sky[1], "--disc": t.canvas, "--fire": color.fire }) as CSSProperties;
   const option = (id: string, name: string, themes: Theme[]) => (
     <button key={id} role="radio" aria-checked={state.theme === id} onClick={() => actions.setTheme(id)}>
-      <span className="skies">{themes.map((t) => <span key={t.id} className="sky" data-light={t.light} style={preview(t)} />)}</span>
+      <span className="skies">{themes.map((t) => <span key={t.id} className="sky" data-light={t.light} style={preview(t)}><Planet of={project?.corona ?? 0} body={bodyOf(project)} /></span>)}</span>
       {name}
     </button>
   );
@@ -215,6 +225,8 @@ function Appearance() {
       </div>
       {project && (
         <>
+          <h2>Astro de {project.name}</h2>
+          <Bodies project={project} />
           <h2>Cor de {project.name}</h2>
           <Colors project={project} />
         </>
@@ -267,8 +279,9 @@ function ProjectMenu({ id, x, y }: { id: string; x: number; y: number }) {
     run();
   };
   return (
-    <Modal className="menu" label={`Opções de ${project.name}`} style={{ left: x, top: Math.min(y, window.innerHeight - 290) }}>
+    <Modal className="menu" label={`Opções de ${project.name}`} style={{ left: x, top: Math.min(y, window.innerHeight - 340) }}>
       <input aria-label="Nome do projeto" value={name} spellCheck={false} onChange={(e) => setName(e.target.value)} onBlur={rename} onKeyDown={(e) => e.key === "Enter" && then(() => {})()} />
+      <Bodies project={project} />
       <Colors project={project} />
       <button onClick={() => actions.moveProject(id, -1)}>Mover para cima</button>
       <button onClick={() => actions.moveProject(id, 1)}>Mover para baixo</button>

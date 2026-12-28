@@ -7,13 +7,14 @@ import { type Agent, AGENTS, forgetQueue } from "./chat";
 import { chats } from "./chats";
 import { isChat, leaves, neighbor, type Node, type Pane, removePane, setRatio, type Side, splitPane, updatePane, type Work } from "./layout";
 import { terminals } from "./term";
+import type { Body } from "./stars";
 import { CORONAS, resolveTheme, themeVariables } from "./theme";
 import { nameOf } from "./platform";
 
 export type Tab = { id: string; root: Node; active: string };
 /** What Cais remembers about a copy. That it exists, and what is in it, git tells. */
 export type Task = Work & { title?: string; session?: string; agent?: Pane["agent"] };
-export type Project = { id: string; path: string; name: string; corona: number; tabs: Tab[]; activeTab: string | null; /** Agents may run here without asking first. */ trusted?: boolean; /** Last address seen in the preview. */ preview?: string; tasks?: Task[] };
+export type Project = { id: string; path: string; name: string; corona: number; /** What is in its sky; Saturn when not chosen. */ body?: Body; tabs: Tab[]; activeTab: string | null; /** Agents may run here without asking first. */ trusted?: boolean; /** Last address seen in the preview. */ preview?: string; tasks?: Task[] };
 export type Info = { process?: string; busy: boolean; cwd?: string; status?: string; session?: string };
 export type Activity = "waiting" | "working" | "done" | null;
 export type City = { name: string; region: string; latitude: number; longitude: number };
@@ -76,6 +77,8 @@ export type State = {
   changes: number;
   /** Goes up each time an agent finishes. */
   finished: number;
+  /** When the status of each pane last changed. */
+  changed: Record<string, number>;
   /** Finished conversations whose star has not fallen into the sky of their project yet. */
   fallen: Record<string, true>;
   update: "none" | "available" | "installing";
@@ -83,7 +86,7 @@ export type State = {
 
 let state: State = {
   ready: false, projects: [], activeProject: null, sidebar: true, fontSize: 13, theme: "eclipse", agent: "claude", sideWidth: 0.46, ambient: { moon: true, agenda: false, sound: "rain", volume: 0.5 }, music: [],
-  info: {}, unseen: {}, branches: {}, overlay: null, finding: false, side: null, changes: 0, finished: 0, fallen: {}, update: "none",
+  info: {}, unseen: {}, branches: {}, overlay: null, finding: false, side: null, changes: 0, finished: 0, changed: {}, fallen: {}, update: "none",
 };
 /** Waiting for its pane to start; see newTab. */
 export const firstInput = new Map<string, Draft>();
@@ -182,6 +185,7 @@ export function activity(panes: Pane[], s = state): Activity {
   return found.find((a) => a === "waiting") ?? found.find((a) => a === "working") ?? found.find((a) => a === "done") ?? null;
 }
 
+export const bodyOf = (project: Project | null | undefined): Body => project?.body ?? "saturn";
 export const agentOf = (pane: Pane): Agent => pane.agent ?? "claude";
 
 export function paneTitle(pane: Pane, project: Project, s = state): string {
@@ -321,7 +325,7 @@ export const actions = {
     markSeen();
     void refreshChanges();
   },
-  updateProject(id: string, patch: Partial<Pick<Project, "name" | "corona" | "trusted" | "preview">>) {
+  updateProject(id: string, patch: Partial<Pick<Project, "name" | "corona" | "body" | "trusted" | "preview">>) {
     setProject(id, (p) => ({ ...p, ...patch }));
     if (patch.corona !== undefined) actions.restyle();
   },
@@ -543,10 +547,12 @@ export async function start() {
   await listen<Record<string, Info>>("panes", ({ payload }) => {
     const unseen = { ...state.unseen };
     const fallen = { ...state.fallen };
+    const changed = { ...state.changed };
     let { finished } = state;
     const visible = document.hasFocus() ? visiblePanes() : [];
     for (const [id, info] of Object.entries(payload)) {
       const before = state.info[id]?.status;
+      if (info.status !== before) changed[id] = Date.now();
       if (info.status === "done" && before && before !== "done") {
         finished++;
         fallen[id] = true;
@@ -554,7 +560,7 @@ export async function start() {
       if (info.status !== "done") delete unseen[id];
       else if (before && before !== "done" && !visible.includes(id)) unseen[id] = true;
     }
-    set({ info: payload, unseen, finished, fallen });
+    set({ info: payload, unseen, finished, changed, fallen });
     for (const [id, info] of Object.entries(payload)) {
       if (info.session) patchPane(id, { session: info.session });
       else if (info.cwd && locate(id)?.pane.kind === "shell") patchPane(id, { cwd: info.cwd });

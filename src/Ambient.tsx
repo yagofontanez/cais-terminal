@@ -159,7 +159,7 @@ export function AmbientContent() {
       <RadioSwitch />
       <section>
         <h2>Céu</h2>
-        <Switch on={ambient.moon} change={(moon) => actions.setAmbient({ moon })} label="Lua na fase de hoje">Calculada no próprio computador.</Switch>
+        <Switch on={ambient.moon} change={(moon) => actions.setAmbient({ moon })} label="Lua na fase de hoje">Nos projetos que têm a Lua. Calculada no próprio computador.</Switch>
         <CityField />
         <p className="hint">{ambient.city ? "Clima do Open-Meteo.com." : "O clima vem do Open-Meteo.com, que recebe o que você buscar aqui e a cidade escolhida."}</p>
       </section>

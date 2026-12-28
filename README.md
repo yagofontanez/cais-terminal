@@ -14,7 +14,8 @@ A macOS and Windows terminal for working on many projects in one window, with Cl
 - Review what changed, accept or discard each part, then commit and push without leaving the app
 - See your local site next to the conversation and send a picture of it to the agent
 - Point at something on that site and say what to change: the agent gets the element, a picture and, when it can be found, the file
-- Open conversations orbit the Moon, and each finished one leaves a star: every project draws its own constellation
+- Each project has its own sky: Saturn, the Moon, Jupiter or a black hole, drawn live in its color
+- Open conversations run along the rings, and each finished one leaves a star: every project draws its own constellation
 - The agents' radio: a voice says who finished or needs you, and you answer by voice without looking
 - Hold the right ⌥ key and speak: your words become the message, recognized on your Mac
 - Line up the next messages while the agent works
@@ -28,7 +29,7 @@ A macOS and Windows terminal for working on many projects in one window, with Cl
 - Lyrics passing over the eclipse
 - The eclipse can pulse to the beat of what Spotify is playing
 - Rain, café or noise in the background, quieter while music plays
-- The Moon in today's phase, and your city's weather in the sky
+- The Moon in today's phase, in projects that have it, and your city's weather in the sky
 - Your next meeting at the top, with a button to join the call
 
 The interface is in Brazilian Portuguese for now.
@@ -99,7 +100,7 @@ Eclipse, Abissal, Mata, Vinho and Breu are dark. Dia, Areia and Neblina are ligh
 Claude opens with the light or dark theme that fits the background; a conversation that is already open keeps its own
 until you reopen it.
 
-The Moon in the background is real: NASA's photo and elevation maps on a sphere, lit in today's phase.
+Saturn, Jupiter and the black hole are computed in the shader, so they are sharp at any size. The Moon is real: NASA's photo and elevation maps on a sphere, lit in today's phase.
 
 To add a theme, add an entry to `THEMES` in `src/theme.ts`. The tests check that its text is readable.
 
