@@ -2,7 +2,7 @@
   "name": "cais",
   "private": true,
   "version": "0.1.0",
-  "description": "A macOS terminal for working on many projects in one window, with Claude Code built in",
+  "description": "A terminal for working on many projects in one window, with Claude Code built in",
   "license": "MIT",
   "author": "Yago Fontanez",
   "repository": "github:yagofontanez/cais-terminal",
@@ -13,7 +13,8 @@
     "test": "vitest run",
     "tauri": "tauri",
     "app": "tauri dev --config src-tauri/dev.conf.json",
-    "app:build": "tauri build --bundles app"
+    "app:build": "tauri build --bundles app",
+    "app:build:windows": "tauri build --bundles nsis"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

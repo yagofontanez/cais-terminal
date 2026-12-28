@@ -3,7 +3,9 @@ import { type Attachment, type Draft, fromFiles, fromPaths, pastedFiles, pickFil
 import { matching, type SlashCommand } from "./commands";
 import { MicButton, useDictation, VoiceProblem } from "./Dictation";
 import { AttachIcon, CloseIcon, FileIcon, SendIcon, StopIcon } from "./icons";
+import { Thumb } from "./PictureViewer";
 import { cancel, finish } from "./voice";
+import { command, mac } from "./platform";
 
 /** Who receives files dropped on the window: a pane id or "home". */
 export const drops = new Map<string, (paths: string[]) => void>();
@@ -21,11 +23,13 @@ export function giveBack(id: string, draft: Draft) {
 }
 
 export function Files({ list, remove }: { list: Attachment[]; remove?: (id: string) => void }) {
+  const pictures = list.filter((a) => a.data && a.kind === "image");
+  const images = pictures.map((a) => `data:${a.media};base64,${a.data}`);
   return (
     <ul className="files">
       {list.map((a) => (
         <li key={a.id} data-kind={a.data && a.kind === "image" ? "image" : undefined} data-error={!!a.error || undefined} title={a.error ?? a.path}>
-          {a.data && a.kind === "image" ? <img src={`data:${a.media};base64,${a.data}`} alt={a.name} /> : <><FileIcon /><span>{a.error ?? a.name}</span></>}
+          {a.data && a.kind === "image" ? <Thumb images={images} at={pictures.indexOf(a)} alt={a.name} /> : <><FileIcon /><span>{a.error ?? a.name}</span></>}
           {remove && <button type="button" aria-label={`Remover ${a.name}`} onClick={() => remove(a.id)}><CloseIcon /></button>}
         </li>
       ))}
@@ -202,13 +206,13 @@ export function Composer({ id, active, shell = false, placeholder, label, sendLa
             }
             if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
             e.preventDefault();
-            if (!onStop || !empty) send(text, e.metaKey);
+            if (!onStop || !empty) send(text, command(e));
           }}
         />
         <VoiceProblem id={id} voice={voice} />
         <div className="composer-bar">
           {!shell && <button type="button" className="tool" aria-label="Anexar arquivos" title="Anexar imagens e documentos" onClick={() => void attach(pickFiles())}><AttachIcon /></button>}
-          {!shell && <MicButton id={id} voice={voice} start={start} />}
+          {!shell && mac && <MicButton id={id} voice={voice} start={start} />}
           {children}
           {onStop && empty ? (
             <button type="button" className="send" aria-label="Parar" title="Parar (Esc)" onClick={onStop}><StopIcon /></button>

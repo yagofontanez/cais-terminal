@@ -10,6 +10,7 @@ export const ShellIcon = () => <Icon><path d="m3 4.500 3.500 3.500L3 11.500M8.50
 export const ClaudeIcon = () => <Icon><path d="M8 2.500v11M3.240 5.250l9.520 5.500M12.760 5.250l-9.520 5.500" /></Icon>;
 export const MicIcon = () => <Icon><rect x="5.750" y="2" width="4.500" height="7.500" rx="2.250" /><path d="M3.500 7.500a4.500 4.500 0 0 0 9 0M8 12v2" /></Icon>;
 export const PlusIcon = () => <Icon><path d="M8 3.500v9M3.500 8h9" /></Icon>;
+export const MinusIcon = () => <Icon><path d="M3.500 8h9" /></Icon>;
 export const CloseIcon = () => <Icon><path d="m4.500 4.500 7 7M11.500 4.500l-7 7" /></Icon>;
 export const FolderIcon = () => <Icon><path d="M2 4.500a1 1 0 0 1 1-1h3l1.500 1.500H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z" /></Icon>;
 export const HistoryIcon = () => <Icon><circle cx="8" cy="8" r="5.500" /><path d="M8 5v3l2 1.500" /></Icon>;
@@ -49,3 +50,5 @@ export const AmbientIcon = () => <Icon><path d="M4.750 9.500a2.750 2.750 0 0 1 .
 export const DeployIcon = () => <Icon><path d="M8 3.250 13.500 12.500h-11z" /></Icon>;
 export const CopiesIcon = () => <Icon><circle cx="4" cy="3.750" r="1.250" /><circle cx="4" cy="12.250" r="1.250" /><circle cx="12" cy="8" r="1.250" /><path d="M4 5v6M4 8h6.750" /></Icon>;
 export const CallIcon = () => <Icon><rect x="2" y="4.500" width="8.500" height="7" rx="1.750" /><path d="m10.500 7.250 3.500-2v5.500l-3.500-2" /></Icon>;
+export const MinimizeIcon = () => <Icon><path d="M4 8h8" /></Icon>;
+export const MaximizeIcon = () => <Icon><rect x="4" y="4" width="8" height="8" rx="1" /></Icon>;

@@ -1,6 +1,7 @@
-import { type Content, type Draft, fromContent, nameOf } from "./attachments";
+import { type Content, type Draft, fromContent } from "./attachments";
 import { type Ask, Chat, type Hunk, type Item, type ModeOption, next, settle, type Tool } from "./chat";
 import { remember } from "./commands";
+import { fileUri, nameOf } from "./platform";
 
 /** Reads a unified diff, which may cover many files. */
 export function parsePatch(diff: string): Hunk[] {
@@ -135,7 +136,6 @@ export function replay(updates: any[]): Item[] {
   return settle(items);
 }
 
-const uri = (path: string) => `file://${path.split("/").map(encodeURIComponent).join("/")}`;
 
 /** Images go inside the message; opencode reads everything else from its place. */
 export function toPrompt({ text, attachments }: Draft): object[] {
@@ -145,7 +145,7 @@ export function toPrompt({ text, attachments }: Draft): object[] {
     ...ready.map((a) =>
       images.includes(a)
         ? { type: "image", mimeType: a.media, data: a.data }
-        : { type: "resource_link", name: a.name, uri: uri(a.path), ...(/\.pdf$/i.test(a.name) ? { mimeType: "application/pdf" } : {}) },
+        : { type: "resource_link", name: a.name, uri: fileUri(a.path), ...(/\.pdf$/i.test(a.name) ? { mimeType: "application/pdf" } : {}) },
     ),
     ...(text ? [{ type: "text", text }] : []),
     ...images.map((a): Content => ({ type: "text", text: `[Anexo em: ${a.path}]` })),

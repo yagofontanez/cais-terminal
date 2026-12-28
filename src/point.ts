@@ -1,3 +1,5 @@
+import { inside } from "./platform";
+
 /** What the user clicked in the preview, as the page tells it. */
 export type Pointed = {
   tag: string; selector: string; text: string; html: string; styles: string; width: number; height: number; window: string; url: string;
@@ -14,7 +16,9 @@ export function nameOfPointed({ tag, text, component }: Pointed) {
 
 /** What the agent gets: the request first, then how to find the element. */
 export function pointedMessage(said: string, p: Pointed, root: string): string {
-  const file = p.file?.startsWith(`${root}/`) ? p.file.slice(root.length + 1) : p.file;
+  // Vite writes C:/x as /@fs/C:/x
+  const path = p.file?.replace(/^\/(?=[a-z]:)/i, "");
+  const file = path && (inside(path, root) ?? path);
   const line = (text: string) => text.replace(/\s+/g, " ").trim();
   return [
     said.trim(),

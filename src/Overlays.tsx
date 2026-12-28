@@ -12,8 +12,10 @@ import { Moon } from "./Sidebar";
 import { accentOf, corona, CORONAS, resolveTheme, type Theme, THEMES } from "./theme";
 import { UsageContent } from "./UsageDialog";
 import { useKnown } from "./deploys";
+import { PictureContent } from "./PictureViewer";
 import { MusicContent, start } from "./MusicDialog";
 import { sendSpotify } from "./useSpotify";
+import { keys, mac } from "./platform";
 
 const close = () => actions.overlay(null);
 
@@ -100,7 +102,7 @@ function Picker({ label, placeholder, items, empty }: { label: string; placehold
             </div>
           </div>
         ))}
-        {!shown.length && <p>{query.trim() ? "Nada encontrado. ⌘O abre qualquer pasta do computador." : empty}</p>}
+        {!shown.length && <p>{query.trim() ? keys("Nada encontrado. ⌘O abre qualquer pasta do computador.") : empty}</p>}
       </div>
     </Modal>
   );
@@ -119,26 +121,28 @@ function Palette() {
     const open = new Set(projects.map((p) => p.path));
     const commands: Item[] = activeProject
       ? [
-          { key: "claude", label: "Nova conversa", hint: "⌘N", icon: <ClaudeIcon />, run: () => actions.home() },
-          { key: "history", label: "Conversas anteriores", hint: "⌘Y", icon: <HistoryIcon />, run: () => actions.overlay({ type: "history" }) },
-          { key: "shell", label: "Novo terminal", hint: "⌘T", icon: <ShellIcon />, run: () => actions.newTab("shell") },
-          { key: "right", label: "Dividir para a direita", hint: "⌘D", icon: <SplitIcon />, run: () => actions.split("row") },
-          { key: "down", label: "Dividir para baixo", hint: "⇧⌘D", icon: <SplitIcon />, run: () => actions.split("col") },
-          { key: "next", label: "Ir para a conversa que precisa de você", hint: "⌘J", icon: <ClaudeIcon />, run: actions.nextAttention },
-          { key: "review", label: "Revisar mudanças e fazer commit", hint: "⌘G", icon: <BranchIcon />, run: () => actions.side("review") },
-          { key: "preview", label: "Prévia do site", hint: "⌘E", icon: <GlobeIcon />, run: () => actions.side("preview") },
-          { key: "usage", label: "Uso e custo", hint: "⌘U", icon: <CoinIcon />, run: () => actions.overlay({ type: "usage" }) },
+          { key: "claude", label: "Nova conversa", hint: keys("⌘N"), icon: <ClaudeIcon />, run: () => actions.home() },
+          { key: "history", label: "Conversas anteriores", hint: keys("⌘Y"), icon: <HistoryIcon />, run: () => actions.overlay({ type: "history" }) },
+          { key: "shell", label: "Novo terminal", hint: keys("⌘T"), icon: <ShellIcon />, run: () => actions.newTab("shell") },
+          { key: "right", label: "Dividir para a direita", hint: keys("⌘D"), icon: <SplitIcon />, run: () => actions.split("row") },
+          { key: "down", label: "Dividir para baixo", hint: keys("⇧⌘D"), icon: <SplitIcon />, run: () => actions.split("col") },
+          { key: "next", label: "Ir para a conversa que precisa de você", hint: keys("⌘J"), icon: <ClaudeIcon />, run: actions.nextAttention },
+          { key: "review", label: "Revisar mudanças e fazer commit", hint: keys("⌘G"), icon: <BranchIcon />, run: () => actions.side("review") },
+          { key: "preview", label: "Prévia do site", hint: keys("⌘E"), icon: <GlobeIcon />, run: () => actions.side("preview") },
+          { key: "usage", label: "Uso e custo", hint: keys("⌘U"), icon: <CoinIcon />, run: () => actions.overlay({ type: "usage" }) },
           ...(vercel ? [{ key: "deploys", label: "Deploys na Vercel", icon: <DeployIcon />, run: () => actions.overlay({ type: "deploys" }) }] : []),
           { key: "view", label: "Alternar entre a conversa e o terminal do Claude ou opencode", icon: <ClaudeIcon />, run: () => actions.toggleView() },
-          { key: "play", label: "Spotify: tocar ou pausar", icon: <MusicIcon />, run: () => void sendSpotify("playpause") },
-          { key: "skip", label: "Spotify: próxima faixa", icon: <MusicIcon />, run: () => void sendSpotify("next") },
+          ...(mac ? [
+            { key: "play", label: "Spotify: tocar ou pausar", icon: <MusicIcon />, run: () => void sendSpotify("playpause") },
+            { key: "skip", label: "Spotify: próxima faixa", icon: <MusicIcon />, run: () => void sendSpotify("next") },
+          ] : []),
         ].map((c) => ({ ...c, group: "Ações" }))
       : [];
-    commands.push({ key: "appearance", group: "Ações", label: "Aparência: tema e cor do projeto", hint: "⌘,", icon: <ThemeIcon />, run: () => actions.overlay({ type: "appearance" }) });
-    commands.push({ key: "ambient", group: "Ações", label: "Ambiente: sons, rádio, letra, céu e agenda", icon: <AmbientIcon />, run: () => actions.overlay({ type: "ambient" }) });
-    commands.push({ key: "music", group: "Ações", label: "Música: playlists, faixas e volume", hint: "⌘L", icon: <MusicIcon />, run: () => actions.overlay({ type: "music" }) });
+    commands.push({ key: "appearance", group: "Ações", label: "Aparência: tema e cor do projeto", hint: keys("⌘,"), icon: <ThemeIcon />, run: () => actions.overlay({ type: "appearance" }) });
+    commands.push({ key: "ambient", group: "Ações", label: mac ? "Ambiente: sons, rádio, letra, céu e agenda" : "Ambiente: sons, rádio e céu", icon: <AmbientIcon />, run: () => actions.overlay({ type: "ambient" }) });
+    if (mac) commands.push({ key: "music", group: "Ações", label: "Música: playlists, faixas e volume", hint: keys("⌘L"), icon: <MusicIcon />, run: () => actions.overlay({ type: "music" }) });
     commands.push({ key: "radio", group: "Ações", label: ambient.radio ? "Rádio dos agentes: desligar" : "Rádio dos agentes: ligar", icon: <AmbientIcon />, run: () => actions.setAmbient({ radio: !ambient.radio }) });
-    for (const m of music) commands.push({ key: m.uri, group: "Ações", label: `Tocar ${m.name}`, icon: <MusicIcon />, run: () => void start(m.uri) });
+    for (const m of mac ? music : []) commands.push({ key: m.uri, group: "Ações", label: `Tocar ${m.name}`, icon: <MusicIcon />, run: () => void start(m.uri) });
     const sound = soundPlaying();
     for (const [id, name] of SOUNDS)
       commands.push(
@@ -160,7 +164,7 @@ function Palette() {
       ...folders
         .filter((f) => !open.has(f.path))
         .map((f) => ({ key: f.path, group: "Pastas no computador", label: f.name, hint: ago(f.modified), icon: <FolderIcon />, run: () => actions.addProject(f.path) })),
-      { key: "pick", group: "Pastas no computador", label: "Escolher outra pasta", hint: "⌘O", icon: <FolderIcon />, run: () => void actions.pickFolder() },
+      { key: "pick", group: "Pastas no computador", label: "Escolher outra pasta", hint: keys("⌘O"), icon: <FolderIcon />, run: () => void actions.pickFolder() },
     ];
   }, [projects, activeProject, folders, vercel, ambient.volume, ambient.radio, music]);
   return <Picker label="Projetos e ações" placeholder="Buscar projeto ou ação" items={items} empty="" />;
@@ -178,7 +182,7 @@ function History() {
       label="Conversas anteriores"
       placeholder="Buscar conversa"
       items={items}
-      empty={history ? "Nenhuma conversa neste projeto ainda. ⌘N começa a primeira." : "Carregando conversas"}
+      empty={history ? keys("Nenhuma conversa neste projeto ainda. ⌘N começa a primeira.") : "Carregando conversas"}
     />
   );
 }
@@ -246,6 +250,12 @@ const Deploys = () => (
   </Modal>
 );
 
+const Picture = ({ images, at }: Extract<Overlay, { type: "picture" }>) => (
+  <Modal className="picture" label="Imagem">
+    <PictureContent images={images} at={at} />
+  </Modal>
+);
+
 function ProjectMenu({ id, x, y }: { id: string; x: number; y: number }) {
   const project = useStore().projects.find((p) => p.id === id);
   const [name, setName] = useState(project?.name ?? "");
@@ -262,7 +272,7 @@ function ProjectMenu({ id, x, y }: { id: string; x: number; y: number }) {
       <Colors project={project} />
       <button onClick={() => actions.moveProject(id, -1)}>Mover para cima</button>
       <button onClick={() => actions.moveProject(id, 1)}>Mover para baixo</button>
-      <button onClick={then(() => void revealItemInDir(project.path))}>Mostrar no Finder</button>
+      <button onClick={then(() => void revealItemInDir(project.path))}>{mac ? "Mostrar no Finder" : "Mostrar no Explorador"}</button>
       <button onClick={then(() => actions.removeProject(id))}>Remover da lista</button>
     </Modal>
   );
@@ -301,6 +311,7 @@ export function Overlays() {
     case "ambient": return <Ambient />;
     case "music": return <Music />;
     case "deploys": return <Deploys />;
+    case "picture": return <Picture {...overlay} />;
     case "confirm": return <Confirm overlay={overlay} />;
     default: return null;
   }

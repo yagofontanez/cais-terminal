@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
+import { mac, nameOf } from "./platform";
 
 /** Something sent along with a message. Images and PDFs go inside it; anything else goes by path. */
 export type Attachment = {
@@ -29,12 +30,14 @@ const MAX_SIDE = 2000;
 const MAX_PDF = 12_000_000;
 
 const extension = (name: string) => /\.([^./]+)$/.exec(name)?.[1].toLowerCase() ?? "";
-export const nameOf = (path: string) => path.replace(/\/+$/, "").split("/").pop() || path;
 export const kindOf = (name: string): Attachment["kind"] =>
   extension(name) in IMAGES ? "image" : extension(name) === "pdf" ? "pdf" : "file";
 
 /** For a shell command line. */
-export const quote = (path: string) => path.replace(/[^\p{L}\p{N}@%+=:,./_-]/gu, "\\$&");
+export const quote = (path: string) => {
+  if (mac) return path.replace(/[^\p{L}\p{N}@%+=:,./_-]/gu, "\\$&");
+  return /^[\p{L}\p{N}+=:./\\_-]+$/u.test(path) ? path : `'${path.replace(/'/g, "''")}'`;
+};
 
 const dataUrl = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {

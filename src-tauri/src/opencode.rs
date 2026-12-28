@@ -1,11 +1,8 @@
 //! opencode's past conversations. The conversations themselves go through `chat.rs`.
-use crate::claude;
+use crate::{claude, system};
 use serde::Deserialize;
 use serde_json::Value;
-use std::{
-    os::unix::process::CommandExt,
-    process::{Command, Stdio},
-};
+use std::process::Stdio;
 
 #[derive(Deserialize)]
 struct Session {
@@ -37,18 +34,8 @@ pub fn opencode_history(path: String, trusted: bool) -> Vec<claude::Conversation
     if !trusted && !claude::claude_trusts(path.clone()) {
         return Vec::new();
     }
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    let mut cmd = Command::new(shell);
-    cmd.args(["-i", "-l", "-c", "exec opencode session list --format json -n 200"])
-        .current_dir(&path)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null());
-    unsafe {
-        cmd.pre_exec(|| {
-            libc::setsid();
-            Ok(())
-        });
-    }
+    let mut cmd = system::agent("opencode", &["session", "list", "--format", "json", "-n", "200"]);
+    cmd.current_dir(&path).stdin(Stdio::null()).stderr(Stdio::null());
     let Ok(output) = cmd.output() else { return Vec::new() };
     parse(&String::from_utf8_lossy(&output.stdout), &path).unwrap_or_default()
 }

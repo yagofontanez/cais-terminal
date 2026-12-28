@@ -2,6 +2,7 @@ import { type CSSProperties } from "react";
 import { MusicIcon, NextIcon, PauseIcon, PlayIcon, PreviousIcon } from "./icons";
 import { actions } from "./store";
 import { useSpotify } from "./useSpotify";
+import { keys } from "./platform";
 
 const open = () => actions.overlay({ type: "music" });
 
@@ -22,7 +23,7 @@ export function Player() {
   const progress = state.durationMs ? state.positionMs / state.durationMs : 0;
   return (
     <section className="player" aria-label="Spotify" data-playing={playing || undefined} style={{ "--played": progress } as CSSProperties}>
-      <button className="cover" aria-label="Playlists e mais" title="Playlists e mais (⌘L)" onClick={open}>
+      <button className="cover" aria-label="Playlists e mais" title={keys("Playlists e mais (⌘L)")} onClick={open}>
         <MusicIcon />
         {state.artwork && <span className="art" style={{ backgroundImage: `url(${JSON.stringify(state.artwork)})` }} />}
       </button>

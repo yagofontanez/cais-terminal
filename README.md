@@ -2,7 +2,7 @@
 
 [Português](README.pt-BR.md)
 
-A macOS terminal for working on many projects in one window, with Claude Code and opencode built in.
+A macOS and Windows terminal for working on many projects in one window, with Claude Code and opencode built in.
 
 ![Cais start screen](docs/home.jpg)
 
@@ -45,12 +45,24 @@ pnpm install
 pnpm app:build   # src-tauri/target/release/bundle/macos/Cais.app
 ```
 
-Drag `Cais.app` to Applications. There are no prebuilt downloads yet.
+On Windows you need Rust, Node.js, pnpm and the "Desktop development with C++" workload of Visual Studio. The last
+command is another:
+
+```sh
+pnpm app:build:windows   # src-tauri/target/release/bundle/nsis/Cais_0.1.0_x64-setup.exe
+```
+
+On Windows terminals open in PowerShell, and Spotify, dictation, the eclipse following the music and the next meeting
+are not available; the agents' radio speaks but takes no spoken answers. Separate copies of a project start without `node_modules`, so install the dependencies in them.
+
+On macOS, drag `Cais.app` to Applications. There are no prebuilt downloads yet.
 
 To update, run `git pull && pnpm app:build`. The installed app notices the new build and shows an Atualizar button
 that swaps it in and reopens. If you move the repository, install by hand once.
 
 ## Shortcuts
+
+On Windows, ⌘ with a letter is Ctrl+Shift, and with anything else it is Ctrl. Splitting down is Ctrl+Shift+S.
 
 | Key | Action |
 | --- | --- |

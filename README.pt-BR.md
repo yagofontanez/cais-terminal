@@ -22,7 +22,21 @@ pnpm test && (cd src-tauri && cargo test)
 
 Depois do build, arraste o `Cais.app` para Aplicativos.
 
+### No Windows
+
+Além do Rust, do Node.js e do pnpm, precisa da carga de trabalho "Desenvolvimento para desktop com C++" do Visual Studio.
+
+```sh
+pnpm app                 # desenvolvimento
+pnpm app:build:windows   # gera src-tauri/target/release/bundle/nsis/Cais_0.1.0_x64-setup.exe
+```
+
+Os terminais abrem no PowerShell. Spotify, ditado, eclipse no ritmo da música e próxima reunião ainda não existem no
+Windows, e o rádio dos agentes avisa mas não ouve respostas. As cópias separadas começam sem `node_modules`: instale as dependências nelas.
+
 ## Atalhos
+
+No Windows, ⌘ com uma letra é Ctrl+Shift, e com o resto é Ctrl. Dividir para baixo é Ctrl+Shift+S.
 
 | Tecla | Ação |
 | --- | --- |

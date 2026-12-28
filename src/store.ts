@@ -8,6 +8,7 @@ import { chats } from "./chats";
 import { isChat, leaves, neighbor, type Node, type Pane, removePane, setRatio, type Side, splitPane, updatePane, type Work } from "./layout";
 import { terminals } from "./term";
 import { CORONAS, resolveTheme, themeVariables } from "./theme";
+import { nameOf } from "./platform";
 
 export type Tab = { id: string; root: Node; active: string };
 /** What Cais remembers about a copy. That it exists, and what is in it, git tells. */
@@ -42,6 +43,7 @@ export type Overlay =
   | { type: "ambient" }
   | { type: "music" }
   | { type: "deploys" }
+  | { type: "picture"; images: string[]; at: number }
   | { type: "menu"; project: string; x: number; y: number }
   | { type: "confirm"; title: string; body: string; action: string; run: () => void; /** There is nothing to choose. */ notice?: true }
   | null;
@@ -120,7 +122,6 @@ function applyTheme() {
 }
 
 const uid = () => crypto.randomUUID();
-const basename = (path: string) => path.replace(/\/+$/, "").split("/").pop() || path;
 
 export const currentProject = (s = state) => s.projects.find((p) => p.id === s.activeProject) ?? null;
 export const currentTab = (s = state) => {
@@ -188,7 +189,7 @@ export function paneTitle(pane: Pane, project: Project, s = state): string {
   const info = s.info[pane.id];
   if (info?.busy && info.process) return /^\d+\.\d+/.test(info.process) ? "claude" : info.process;
   const cwd = info?.cwd ?? pane.cwd;
-  return cwd && cwd !== rootOf(pane, project) ? basename(cwd) : "Terminal";
+  return cwd && cwd !== rootOf(pane, project) ? nameOf(cwd) : "Terminal";
 }
 
 const makePane = (kind: Pane["kind"], extra: Partial<Pane> = {}): Pane => ({
@@ -307,7 +308,7 @@ export const actions = {
     if (existing) return actions.selectProject(existing.id);
     const uses = (i: number) => state.projects.filter((p) => p.corona === i).length;
     const corona = CORONAS.map((_, i) => i).sort((a, b) => uses(a) - uses(b))[0];
-    const project: Project = { id: uid(), path, name: basename(path), corona, tabs: [], activeTab: null };
+    const project: Project = { id: uid(), path, name: nameOf(path), corona, tabs: [], activeTab: null };
     set({ projects: [...state.projects, project], activeProject: project.id });
     void refreshBranches();
   },

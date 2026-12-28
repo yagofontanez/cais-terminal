@@ -1,6 +1,6 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import hljs from "highlight.js/lib/common";
-import { marked, type Token, type Tokens } from "marked";
+import { Marked, marked, type Token, type Tokens } from "marked";
 import { memo, type ReactNode, useMemo, useState } from "react";
 import { CheckIcon, CopyIcon } from "./icons";
 
@@ -35,7 +35,7 @@ export const Code = memo(function Code({ code, language }: { code: string; langu
   return html === null ? <code>{code}</code> : <code dangerouslySetInnerHTML={{ __html: html }} />;
 });
 
-function Block({ code, language }: { code: string; language: string }) {
+export function Block({ code, language }: { code: string; language: string }) {
   return (
     <figure className="code">
       <figcaption>{language || "texto"}<Copy text={code} /></figcaption>
@@ -117,7 +117,10 @@ function Piece({ token }: { token: Token }): ReactNode {
   }
 }
 
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
-  const tokens = useMemo(() => marked.lexer(text), [text]);
+/** People write C:\_x and mean the backslash. */
+const typed = new Marked({ tokenizer: { escape: () => undefined } });
+
+export const Markdown = memo(function Markdown({ text, said }: { text: string; said?: boolean }) {
+  const tokens = useMemo(() => (said ? typed : marked).lexer(text), [text, said]);
   return <div className="prose">{all(tokens)}</div>;
 });

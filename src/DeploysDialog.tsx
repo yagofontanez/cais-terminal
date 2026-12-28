@@ -54,7 +54,7 @@ export function DeploysContent() {
   return (
     <>
       <h1>Deploys de {project.name}</h1>
-      {deploys?.problem && <p role="status">{deploys.problem === "missing" ? "O comando vercel não foi encontrado neste Mac." : `Sem notícias novas da Vercel: ${deploys.problem}`}</p>}
+      {deploys?.problem && <p role="status">{deploys.problem === "missing" ? "O comando vercel não foi encontrado neste computador." : `Sem notícias novas da Vercel: ${deploys.problem}`}</p>}
       <ul>{deploys?.list?.map((d, i) => <Row key={d.id} d={d} project={project} first={i === 0} />)}</ul>
     </>
   );

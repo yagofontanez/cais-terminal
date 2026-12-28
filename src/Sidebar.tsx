@@ -5,6 +5,7 @@ import { Player } from "./Player";
 import { useSound } from "./sounds";
 import { actions, activity, type Activity, type Project, currentTheme, paneTitle, useStore } from "./store";
 import { accentOf, corona } from "./theme";
+import { keys, mac } from "./platform";
 
 const LABEL = { waiting: "Precisa de você", working: "Trabalhando", done: "Terminou" };
 
@@ -33,7 +34,7 @@ function Group({ project, index }: { project: Project; index: number }) {
         <button className="row-main" title={project.path} aria-current={(current && !project.activeTab) || undefined} onClick={() => actions.selectProject(project.id)}>
           <Moon of={project.corona} />
           <span className="label">{project.name}</span>
-          {index < 9 && <kbd>⌘{index + 1}</kbd>}
+          {index < 9 && <kbd>{keys(`⌘${index + 1}`)}</kbd>}
         </button>
         <button className="row-side" aria-label={`Nova conversa em ${project.name}`} title="Nova conversa" onClick={() => actions.home(project.id)}><PlusIcon /></button>
       </div>
@@ -65,16 +66,16 @@ export function Sidebar() {
   return (
     <aside>
       <div className="top" data-tauri-drag-region>
-        <button className="tool" aria-label="Esconder lateral" title="Esconder lateral (⌘B)" onClick={actions.toggleSidebar}><SidebarIcon /></button>
-        <button className="tool" aria-label="Aparência" title="Aparência (⌘,)" onClick={() => actions.overlay({ type: "appearance" })}><ThemeIcon /></button>
-        <button className="tool" aria-label="Ambiente" aria-pressed={!!sound} title="Ambiente: sons, letra, céu e agenda" onClick={() => actions.overlay({ type: "ambient" })}><AmbientIcon /></button>
+        <button className="tool" aria-label="Esconder lateral" title={keys("Esconder lateral (⌘B)")} onClick={actions.toggleSidebar}><SidebarIcon /></button>
+        <button className="tool" aria-label="Aparência" title={keys("Aparência (⌘,)")} onClick={() => actions.overlay({ type: "appearance" })}><ThemeIcon /></button>
+        <button className="tool" aria-label="Ambiente" aria-pressed={!!sound} title={mac ? "Ambiente: sons, letra, céu e agenda" : "Ambiente: sons e céu"} onClick={() => actions.overlay({ type: "ambient" })}><AmbientIcon /></button>
       </div>
-      <button className="search" onClick={() => actions.overlay({ type: "palette" })}><SearchIcon /> Buscar projeto ou ação <kbd>⌘P</kbd></button>
+      <button className="search" onClick={() => actions.overlay({ type: "palette" })}><SearchIcon /> {mac ? "Buscar projeto ou ação" : "Buscar projeto"} <kbd>{keys("⌘P")}</kbd></button>
       <nav aria-label="Projetos">
         {projects.map((project, i) => <Group key={project.id} project={project} index={i} />)}
         {!projects.length && <p>Seus projetos aparecem aqui.</p>}
       </nav>
-      <Player />
+      {mac && <Player />}
     </aside>
   );
 }

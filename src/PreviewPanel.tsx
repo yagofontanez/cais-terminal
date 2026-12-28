@@ -7,6 +7,7 @@ import { MicButton, useDictation, VoiceProblem } from "./Dictation";
 import { BackIcon, CameraIcon, CheckIcon, CloseIcon, ForwardIcon, OutsideIcon, PointIcon, ReloadIcon, SendIcon, ShellIcon } from "./icons";
 import { nameOfPointed, type Pointed, pointedMessage } from "./point";
 import { actions, getState, type Project, useStore } from "./store";
+import { keys, mac } from "./platform";
 import { cancel, finish } from "./voice";
 
 type Server = { port: number; process: string; page: boolean };
@@ -55,7 +56,7 @@ function Request({ pointed, busy, send, close }: { pointed: Pointed; busy: boole
           rows={1}
           data-voice
           aria-label={`O que mudar em ${what}`}
-          placeholder={speaking ? "Pode falar" : "O que mudar aqui? Digite ou segure ⌥ direita"}
+          placeholder={speaking ? "Pode falar" : mac ? "O que mudar aqui? Digite ou segure ⌥ direita" : "O que mudar aqui?"}
           value={said}
           readOnly={speaking || busy}
           onChange={(e) => setSaid(e.target.value)}
@@ -73,7 +74,7 @@ function Request({ pointed, busy, send, close }: { pointed: Pointed; busy: boole
             }
           }}
         />
-        <MicButton id={VOICE} voice={voice} start={start} />
+        {mac && <MicButton id={VOICE} voice={voice} start={start} />}
         <button className="send" aria-label="Enviar pedido" disabled={busy || speaking || !said.trim()}><SendIcon /></button>
         <button type="button" className="tool" aria-label="Desistir" title="Desistir (Esc)" onClick={close}><CloseIcon /></button>
       </div>
@@ -272,7 +273,7 @@ export function PreviewPanel({ project, root }: { project: Project; root: string
         <button className="tool" aria-label="Abrir no navegador" title="Abrir no navegador" disabled={!current} onClick={() => void openUrl(current)}><OutsideIcon /></button>
         <button className="tool" aria-label="Apontar um elemento" title="Apontar um elemento e pedir uma mudança" aria-pressed={pointing || !!pointed} disabled={!open || taking || !page?.url} onClick={() => void point()}><PointIcon /></button>
         <button className="shoot" disabled={!open || taking || !page?.url} title="Anexa uma imagem da página à conversa" onClick={() => void capture()}><CameraIcon /> Capturar</button>
-        <button className="tool" aria-label="Fechar" title="Fechar (⌘E)" onClick={close}><CloseIcon /></button>
+        <button className="tool" aria-label="Fechar" title={keys("Fechar (⌘E)")} onClick={close}><CloseIcon /></button>
       </header>
       {error && <p className="strip" role="alert"><span>{error}</span></p>}
       {pointing && <p className="strip" role="status"><PointIcon /><span>Clique no que você quer mudar. Esc desiste.</span></p>}

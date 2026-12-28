@@ -9,6 +9,7 @@ import type { Work } from "./layout";
 import { SkyContext } from "./sky";
 import { actions, idleTasks, panesOf, type Project, useStore } from "./store";
 import { Verse } from "./Verse";
+import { fromHome, keys } from "./platform";
 
 export type Conversation = { id: string; title: string; modified: number; agent?: "opencode" };
 
@@ -55,8 +56,8 @@ export function Welcome() {
       <h1>Abra um <b>projeto</b></h1>
       <p>Cada um tem suas conversas, seus terminais e sua cor.</p>
       <div className="starts">
-        <button className="primary" onClick={() => actions.overlay({ type: "palette" })}>Buscar projeto <kbd>⌘P</kbd></button>
-        <button onClick={() => void actions.pickFolder()}>Escolher pasta <kbd>⌘O</kbd></button>
+        <button className="primary" onClick={() => actions.overlay({ type: "palette" })}>Buscar projeto <kbd>{keys("⌘P")}</kbd></button>
+        <button onClick={() => void actions.pickFolder()}>Escolher pasta <kbd>{keys("⌘O")}</kbd></button>
       </div>
       <Caption />
     </div>
@@ -107,7 +108,7 @@ function Start({ project }: { project: Project }) {
           <CopiesIcon /> <span>Cópia separada</span>
         </button>
       )}
-      <span className="where" role={copying ? "status" : undefined}>{copying ? "Criando a cópia" : separate ? `a partir de ${branch}` : project.path.replace(/^\/Users\/[^/]+/, "~")}</span>
+      <span className="where" role={copying ? "status" : undefined}>{copying ? "Criando a cópia" : separate ? `a partir de ${branch}` : fromHome(project.path)}</span>
     </Composer>
   );
 }

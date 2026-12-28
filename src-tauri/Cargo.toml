@@ -2,7 +2,7 @@
 name = "cais"
 version = "0.1.0"
 edition = "2021"
-description = "A macOS terminal for working on many projects in one window, with Claude Code built in"
+description = "A terminal for working on many projects in one window, with Claude Code built in"
 license = "MIT"
 repository = "https://github.com/yagofontanez/cais-terminal"
 publish = false
@@ -18,7 +18,20 @@ tauri-plugin-notification = "2"
 portable-pty = "0.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+[target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+# Both already come with Tauri: the site preview is a web view of its own, and Windows is asked about
+# the programs running in the terminals and speaks for the radio
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = [
+    "Wdk_System_Threading", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Media_Audio", "Win32_Media_Speech", "Win32_Security",
+    "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Console",
+    "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects",
+    "Win32_System_Kernel", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+] }
 
 # The site preview is a web view of its own, with no access to the app; meetings come from the Calendar app;
 # dictation and the beat of the music come from the Mac's own speech and audio

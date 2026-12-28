@@ -1,9 +1,12 @@
 //! Deployments of a project linked to Vercel, asked through its own command line, which already
 //! has the user's login. Only reads.
-use crate::git::{finish, login_env, run_for};
+use crate::{
+    git::{finish, login_env, run_for},
+    system,
+};
 use serde::Serialize;
 use serde_json::Value;
-use std::{fs, path::Path, process::Command, time::Duration};
+use std::{fs, path::Path, time::Duration};
 
 #[derive(Serialize, Debug, PartialEq, Default)]
 pub struct Deployment {
@@ -32,9 +35,9 @@ fn linked(path: &str) -> Option<(String, String)> {
 }
 
 fn ask(endpoint: &str) -> Result<Value, String> {
-    let mut cmd = Command::new("vercel");
+    let mut cmd = system::program("vercel");
     cmd.args(["api", endpoint, "--raw"]).current_dir("/").envs(login_env()).env("NO_COLOR", "1");
-    let ran = run_for(cmd, None, Some(Duration::from_secs(20))).map_err(|e| if e.contains("No such file") { "missing".into() } else { e })?;
+    let ran = run_for(cmd, None, Some(Duration::from_secs(20))).map_err(|e| if ["No such file", "program not found"].iter().any(|m| e.contains(m)) { "missing".into() } else { e })?;
     let said = finish(ran)?;
     serde_json::from_str(&said).map_err(|_| "A Vercel respondeu algo que o Cais não entende.".into())
 }

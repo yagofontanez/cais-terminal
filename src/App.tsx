@@ -17,6 +17,7 @@ import { SkyContext, useSky } from "./sky";
 import { activity, currentProject, currentTab, currentTheme, useStore } from "./store";
 import { accentOf, corona } from "./theme";
 import { useSpotify } from "./useSpotify";
+import { mac } from "./platform";
 
 function useFileDrop() {
   useEffect(() => {
@@ -47,7 +48,7 @@ function useWindowSize() {
   return size;
 }
 
-/** macOS hides the window buttons in full screen, so nothing has to make room for them. */
+/** macOS hides the window buttons in full screen, and on Windows they are on the other side, so nothing has to make room for them. */
 function useFullscreen() {
   const [fullscreen, setFullscreen] = useState(false);
   useEffect(() => {
@@ -134,7 +135,7 @@ export function App() {
   useLayoutEffect(() => document.documentElement.style.setProperty("--accent", accent), [accent]);
   return (
     <SkyContext value={sky}>
-    <div className="app" data-sidebar={state.sidebar || undefined} data-fullscreen={fullscreen || undefined} style={{ "--sidebar": `${SIDEBAR}px` } as CSSProperties}>
+    <div className="app" data-sidebar={state.sidebar || undefined} data-fullscreen={fullscreen || !mac || undefined} data-windows={!mac || undefined} style={{ "--sidebar": `${SIDEBAR}px` } as CSSProperties}>
       <Eclipse />
       {state.sidebar && <Sidebar />}
       <main>

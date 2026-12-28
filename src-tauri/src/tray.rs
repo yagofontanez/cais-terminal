@@ -18,6 +18,8 @@ pub enum Entry {
 }
 
 const SIZE: u32 = 36;
+/// macOS paints the icon to match the menu bar; the Windows taskbar shows it as it is.
+const INK: [u8; 3] = if cfg!(windows) { [232, 163, 92] } else { [0; 3] };
 
 /// A small eclipse: a ring at rest, with rays while an agent works, and full when one needs you.
 fn icon(mood: &str) -> Image<'static> {
@@ -39,7 +41,7 @@ fn icon(mood: &str) -> Image<'static> {
                 }
                 _ => band(r, 8.4, 10.6).max(band(bead, -1.0, 3.2)),
             };
-            pixels.extend([0, 0, 0, (shape * 255.0) as u8]);
+            pixels.extend([INK[0], INK[1], INK[2], (shape * 255.0) as u8]);
         }
     }
     Image::new_owned(pixels, SIZE, SIZE)

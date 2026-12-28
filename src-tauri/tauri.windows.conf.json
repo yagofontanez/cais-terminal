@@ -1,0 +1,20 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "windows": [
+      {
+        "title": "Cais",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 720,
+        "minHeight": 480,
+        "decorations": false,
+        "backgroundThrottling": "disabled",
+        "backgroundColor": "#0b0a12"
+      }
+    ]
+  },
+  "bundle": {
+    "targets": ["nsis"]
+  }
+}

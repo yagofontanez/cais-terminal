@@ -1,4 +1,5 @@
 import type { IBuffer, IMarker, Terminal } from "@xterm/xterm";
+import { shortPath } from "./platform";
 
 export type Mark =
   | { type: "ready" }
@@ -14,7 +15,7 @@ const decode = (text: string) => {
   }
 };
 
-/** Reads an OSC 133 mark, as sent by src-tauri/shell/zshenv and by fish. */
+/** Reads an OSC 133 mark, as sent by the files in src-tauri/shell and by fish. */
 export function parseMark(data: string): Mark | null {
   const [kind, ...rest] = data.split(";");
   const field = (name: string) => decode(rest.find((r) => r.startsWith(`${name}=`))?.slice(name.length + 1) ?? "");
@@ -36,9 +37,7 @@ export function took(ms: number): string {
 
 /** Where a command ran, when that is not the project folder itself. */
 export function place(cwd: string, root: string): string {
-  if (!cwd || cwd === root) return "";
-  if (cwd.startsWith(`${root}/`)) return cwd.slice(root.length + 1);
-  return cwd.replace(/^\/Users\/[^/]+/, "~");
+  return cwd && shortPath(cwd, root);
 }
 
 /** Text of whole rows, with lines the terminal wrapped put back together. */

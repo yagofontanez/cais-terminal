@@ -11,6 +11,7 @@ mod projects;
 mod pty;
 mod radio;
 mod spotify;
+mod system;
 mod tray;
 mod update;
 mod usage;
@@ -20,10 +21,9 @@ mod web;
 mod work;
 
 use std::{fs, path::PathBuf};
-use tauri::{
-    menu::{AboutMetadata, Menu, PredefinedMenuItem, Submenu},
-    AppHandle, Manager, RunEvent,
-};
+#[cfg(target_os = "macos")]
+use tauri::menu::{AboutMetadata, Menu, PredefinedMenuItem, Submenu};
+use tauri::{AppHandle, Manager, RunEvent};
 
 fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
@@ -57,13 +57,19 @@ fn save_state(app: AppHandle, state: serde_json::Value) -> Result<(), String> {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let context = tauri::generate_context!();
+    if !system::alone(&context.config().identifier) {
+        return;
+    }
+    system::accept_interrupts();
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_notification::init())
-        // Custom menu: the default one binds ⌘W to "close window", which the app
-        // needs for closing a single pane.
-        .menu(|app| {
+        .plugin(tauri_plugin_notification::init());
+    // Custom menu: the default one binds ⌘W to "close window", which the app
+    // needs for closing a single pane.
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(|app| {
             let app_menu = Submenu::with_items(
                 app,
                 "Cais",
@@ -98,7 +104,8 @@ fn main() {
                 ],
             )?;
             Menu::with_items(app, &[&app_menu, &edit, &window])
-        })
+        });
+    builder
         .setup(|app| {
             let dir = data_dir(app.handle())?;
             app.manage(chat::Chats::default());
@@ -180,7 +187,7 @@ fn main() {
             update::update_available,
             update::update_install,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("failed to start Cais")
         .run(|app, event| {
             if let RunEvent::Exit = event {

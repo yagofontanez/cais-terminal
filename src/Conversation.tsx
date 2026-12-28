@@ -6,10 +6,12 @@ import { Composer, refill } from "./Composer";
 import { Diff } from "./Diff";
 import { ChevronIcon, CloseIcon, CoinIcon, EditIcon, FileIcon, SendIcon } from "./icons";
 import type { Pane } from "./layout";
-import { Code, Copy, Markdown } from "./Markdown";
+import { Block, Code, Copy, Markdown } from "./Markdown";
+import { Thumb } from "./PictureViewer";
 import { amount, dollars } from "./money";
 import { actions, agentOf, firstInput, getState, type Project, useStore, rootOf } from "./store";
-import { always, count, describe, hunks } from "./tools";
+import { always, count, describe, hunks, pasted } from "./tools";
+import { keys } from "./platform";
 
 const isEdit = (tool: Pick<Tool, "name">) => tool.name === "Edit" || tool.name === "Write";
 
@@ -47,7 +49,7 @@ const ToolRow = memo(function ToolRow({ tool, root }: { tool: Tool; root: string
           {edit ? <Diff tool={tool} /> : tool.name === "Bash" ? <pre className="command"><Code code={String(tool.input.command ?? "")} language="bash" /></pre>
             : tool.name === "Agent" || tool.name === "Task" ? <Markdown text={String(tool.input.prompt ?? "")} />
             : !["Read", "Glob"].includes(tool.name) && <pre><Code code={JSON.stringify(tool.input, null, 2)} language="json" /></pre>}
-          {tool.result?.images.map((src) => <img key={src.slice(-40)} src={src} alt="" />)}
+          {tool.result?.images.map((src, i, images) => <Thumb key={src.slice(-40)} images={images} at={i} alt="" />)}
           {output && (!edit || state === "failed") && <pre className="output">{output.length > 20_000 ? `${output.slice(0, 20_000)}\n…` : output}</pre>}
         </div>
       )}
@@ -62,11 +64,11 @@ const Entry = memo(function Entry({ item, root }: { item: Item; root: string }) 
         <div className="said">
           {!!(item.images.length + item.files.length) && (
             <ul className="files">
-              {item.images.map((src, i) => <li key={i} data-kind="image"><img src={src} alt="Imagem enviada" /></li>)}
+              {item.images.map((_, i, images) => <li key={i} data-kind="image"><Thumb images={images} at={i} alt="imagem enviada" /></li>)}
               {item.files.map((name, i) => <li key={`f${i}`}><FileIcon /><span>{name}</span></li>)}
             </ul>
           )}
-          {item.text && <p>{item.text}</p>}
+          {pasted(item.text).map((part, i) => (part.output ? <Block key={i} code={part.text} language="" /> : <Markdown key={i} text={part.text} said />))}
         </div>
       );
     case "text":
@@ -230,7 +232,7 @@ function Spent({ chat }: { chat: Chat }) {
   const full = used && size ? Math.min(1, used / size) : null;
   const context = used ? `Contexto: ${amount(used)}${size ? ` de ${amount(size)}` : ""} tokens` : "";
   return (
-    <button type="button" className="spent" title={[context, "Ver uso e custo (⌘U)"].filter(Boolean).join("\n")} onClick={() => actions.overlay({ type: "usage" })}>
+    <button type="button" className="spent" title={[context, keys("Ver uso e custo (⌘U)")].filter(Boolean).join("\n")} onClick={() => actions.overlay({ type: "usage" })}>
       {full === null ? <CoinIcon /> : <i style={{ "--full": full } as CSSProperties} role="img" aria-label={`${Math.round(full * 100)}% do contexto usado`} />}
       {cost !== undefined && <span>{dollars(cost)}</span>}
     </button>
@@ -390,7 +392,7 @@ export function ChatView({ pane, project, active }: { pane: Pane; project: Proje
           active={free}
           label={`Mensagem para o ${agent}`}
           sendLabel="Enviar"
-          placeholder={since !== null ? "Deixe o próximo pedido pronto (⌘↵ envia agora)" : "Responda, peça outra coisa ou arraste um arquivo"}
+          placeholder={since !== null ? keys("Deixe o próximo pedido pronto (⌘↵ envia agora)") : "Responda, peça outra coisa ou arraste um arquivo"}
           commands={() => ({ list: commands, state: chat.commands ? "ready" : "loading" })}
           onStop={since !== null ? () => chat.interrupt() : undefined}
           onSend={(draft, now) => {

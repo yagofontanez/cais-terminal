@@ -1,13 +1,12 @@
 //! What changed in a project, and what to do about it: accept, discard, commit, push.
 //! "Accepted" is git's own index, so it survives closing the app and shows up in any other tool.
-use crate::claude;
+use crate::{claude, system};
 use serde::Serialize;
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap},
     fs,
     io::Write,
-    os::unix::process::CommandExt,
     path::Path,
     process::{Command, Stdio},
     sync::{mpsc, OnceLock},
@@ -51,14 +50,21 @@ pub struct Review {
     more: usize,
 }
 
+/// Every app gets the user's PATH on Windows.
+#[cfg(windows)]
+pub fn login_env() -> &'static HashMap<String, String> {
+    static ENV: OnceLock<HashMap<String, String>> = OnceLock::new();
+    ENV.get_or_init(HashMap::new)
+}
+
 /// Apps opened from the Finder don't get the user's PATH, which hooks and credential helpers need.
+#[cfg(unix)]
 pub fn login_env() -> &'static HashMap<String, String> {
     static ENV: OnceLock<HashMap<String, String>> = OnceLock::new();
     ENV.get_or_init(|| {
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-        let mut cmd = Command::new(shell);
+        let mut cmd = Command::new(system::shell());
         cmd.args(["-i", "-l", "-c", "/usr/bin/env"]).stdin(Stdio::null()).stderr(Stdio::null());
-        detach(&mut cmd);
+        system::detach(&mut cmd);
         let output = cmd.output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
         output
             .lines()
@@ -67,16 +73,6 @@ pub fn login_env() -> &'static HashMap<String, String> {
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect()
     })
-}
-
-/// Without a terminal to ask in, a missing password is an error instead of a wait.
-fn detach(cmd: &mut Command) {
-    unsafe {
-        cmd.pre_exec(|| {
-            libc::setsid();
-            Ok(())
-        });
-    }
 }
 
 const LATE: &str = "Demorou demais para responder. Tente de novo.";
@@ -96,19 +92,19 @@ pub fn run(cmd: Command, input: Option<&str>) -> Result<Ran, String> {
 /// Past `limit` everything the command started is stopped, and it fails.
 pub fn run_for(mut cmd: Command, input: Option<&str>, limit: Option<Duration>) -> Result<Ran, String> {
     cmd.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
-    detach(&mut cmd);
+    system::detach(&mut cmd);
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
     if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
         let text = text.to_string();
         thread::spawn(move || stdin.write_all(text.as_bytes()));
     }
-    let group = child.id() as i32;
+    let tree = system::Tree::of(&child);
     let (done, waiting) = mpsc::channel::<()>();
     let guard = limit.map(|limit| {
         thread::spawn(move || {
             let late = waiting.recv_timeout(limit) == Err(mpsc::RecvTimeoutError::Timeout);
             if late {
-                unsafe { libc::killpg(group, libc::SIGKILL) };
+                tree.stop();
             }
             late
         })
@@ -444,7 +440,7 @@ fn prompt(review: &Review, all: bool, recent: &str) -> String {
 
 /// Runs in an empty folder and without tools: it only has to read the changes and answer.
 fn write_with_claude(dir: &Path, prompt: &str) -> Result<String, String> {
-    let mut cmd = Command::new("claude");
+    let mut cmd = system::program("claude");
     cmd.args(["-p", "--model", "haiku", "--tools", "", "--no-session-persistence", "--strict-mcp-config", "--disable-slash-commands"])
         .args(["--setting-sources", "user", "--settings", r#"{"disableAllHooks":true}"#])
         .current_dir(dir)
@@ -457,7 +453,7 @@ fn write_with_claude(dir: &Path, prompt: &str) -> Result<String, String> {
 
 fn write_with_opencode(dir: &Path, prompt: &str, model: Option<&str>) -> Result<String, String> {
     let opencode = |args: &[&str], input: Option<&str>| {
-        let mut cmd = Command::new("opencode");
+        let mut cmd = system::program("opencode");
         cmd.args(args).current_dir(dir).envs(login_env()).env("OPENCODE_CONFIG_CONTENT", r#"{"permission":{"*":"deny"}}"#);
         // It retries for as long as the provider refuses, as when a free limit is reached
         finish(run_for(cmd, input, Some(PATIENCE))?)
@@ -489,7 +485,7 @@ pub fn git_message(root: String, all: bool, opencode: bool, model: Option<String
     let prompt = prompt(&review, all, cut(&recent.join("\n---\n"), 6_000));
     let dir = std::env::temp_dir().join("cais-message");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let dir = dir.canonicalize().map_err(|e| e.to_string())?;
+    let dir = system::real(dir).map_err(|e| e.to_string())?;
     let said = if opencode { write_with_opencode(&dir, &prompt, model.as_deref()) } else { write_with_claude(&dir, &prompt) }?;
     let message = clean(said.trim().trim_matches('`'));
     if message.is_empty() { Err("O agente não escreveu nada. Tente de novo.".into()) } else { Ok(message) }
@@ -505,8 +501,8 @@ pub mod tests {
             let dir = std::env::temp_dir().join(format!("cais-git-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(&dir).unwrap();
-            let repo = Self(dir.canonicalize().unwrap());
-            for args in [&["init", "-q", "-b", "main"][..], &["config", "user.name", "T"], &["config", "user.email", "t@t"], &["config", "commit.gpgsign", "false"], &["config", "core.hooksPath", "/dev/null"]] {
+            let repo = Self(system::real(dir).unwrap());
+            for args in [&["init", "-q", "-b", "main"][..], &["config", "user.name", "T"], &["config", "user.email", "t@t"], &["config", "commit.gpgsign", "false"], &["config", "core.autocrlf", "false"], &["config", "core.hooksPath", "/dev/null"]] {
                 change(&repo.root(), args, None).unwrap();
             }
             repo
@@ -540,30 +536,32 @@ pub mod tests {
     #[test]
     fn hunks_are_accepted_and_discarded_apart() {
         let repo = Repo::new("hunks");
-        repo.write("a b*.txt", numbers(&[]));
+        // A name git could take for a pattern; Windows does not allow the *
+        let name = if cfg!(windows) { "a b[1].txt" } else { "a b*.txt" };
+        repo.write(name, numbers(&[]));
         git_commit(repo.root(), "first".into(), true).unwrap();
-        repo.write("a b*.txt", numbers(&[(2, "two"), (30, "thirty")]));
+        repo.write(name, numbers(&[(2, "two"), (30, "thirty")]));
 
-        let file = repo.file("a b*.txt");
+        let file = repo.file(name);
         let pending = file.pending.unwrap();
         assert_eq!((file.kind, pending.hunks.len()), ("changed", 2));
         let patch = |i: usize| Some(format!("{}{}", pending.header, pending.hunks[i]));
         git_accept(repo.root(), file.path.clone(), patch(0)).unwrap();
         let undo = git_discard(repo.root(), file.path.clone(), patch(1)).unwrap();
-        assert_eq!(repo.read("a b*.txt"), numbers(&[(2, "two")]));
-        let now = repo.file("a b*.txt");
+        assert_eq!(repo.read(name), numbers(&[(2, "two")]));
+        let now = repo.file(name);
         assert_eq!((now.accepted.as_ref().unwrap().hunks.len(), now.pending), (1, None));
 
         git_restore(repo.root(), undo).unwrap();
-        assert_eq!(repo.read("a b*.txt"), numbers(&[(2, "two"), (30, "thirty")]));
+        assert_eq!(repo.read(name), numbers(&[(2, "two"), (30, "thirty")]));
         // Only what was accepted goes in
         git_commit(repo.root(), "second\n\nCo-Authored-By: X <x@x>".into(), false).unwrap();
-        assert_eq!(repo.file("a b*.txt").pending.unwrap().hunks.len(), 1);
+        assert_eq!(repo.file(name).pending.unwrap().hunks.len(), 1);
         assert_eq!(look(&repo.root(), &["log", "-1", "--format=%B"]).unwrap().trim(), "second");
         // A change that is not there anymore is refused, and nothing is lost
-        repo.write("a b*.txt", numbers(&[(2, "two"), (30, "mine")]));
+        repo.write(name, numbers(&[(2, "two"), (30, "mine")]));
         assert!(git_discard(repo.root(), file.path, patch(1)).is_err());
-        assert_eq!(repo.read("a b*.txt"), numbers(&[(2, "two"), (30, "mine")]));
+        assert_eq!(repo.read(name), numbers(&[(2, "two"), (30, "mine")]));
     }
 
     #[test]
@@ -620,7 +618,10 @@ pub mod tests {
     #[test]
     fn a_command_that_never_ends_is_stopped() {
         let sleep = |time: &str, limit| {
-            let mut cmd = Command::new("/bin/sleep");
+            let mut cmd = if cfg!(windows) { Command::new("powershell") } else { Command::new("/bin/sleep") };
+            if cfg!(windows) {
+                cmd.args(["-NoProfile", "-Command", "Start-Sleep"]);
+            }
             cmd.arg(time);
             run_for(cmd, None, Some(Duration::from_millis(limit))).map(|r| r.ok)
         };

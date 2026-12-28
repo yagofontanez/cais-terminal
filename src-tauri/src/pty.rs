@@ -1,5 +1,9 @@
-use crate::{chat::Chats, claude};
-use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
+use crate::{
+    chat::Chats,
+    claude,
+    system::{self, Processes},
+};
+use portable_pty::{native_pty_system, Child, MasterPty, PtySize};
 use serde::Serialize;
 use std::{
     collections::{HashMap, HashSet},
@@ -23,9 +27,6 @@ use tauri_plugin_notification::NotificationExt;
 /// something like `yes` slows down instead of freezing the window.
 const MAX_IN_FLIGHT: usize = 1024 * 1024;
 
-/// Marks where each command begins and ends. See the file for how.
-const ZSHENV: &str = include_str!("../shell/zshenv");
-
 /// Quiet details and visible names for `eza`, in the terminal's own palette.
 const EZA_COLORS: &str = "ur=90:uw=90:ux=90:ue=90:gr=90:gw=90:gx=90:tr=90:tw=90:tx=90:su=90:sf=90:xa=90:xx=90:\
 uu=90:un=90:gu=90:gn=90:da=90:hd=90:lc=90:in=90:bl=90:\
@@ -39,7 +40,8 @@ struct Flow {
 }
 
 struct Pane {
-    master: Box<dyn MasterPty + Send>,
+    /// None once the shell is gone.
+    master: Option<Box<dyn MasterPty + Send>>,
     child: Box<dyn Child + Send + Sync>,
     input: Sender<Vec<u8>>,
     flow: Arc<Flow>,
@@ -54,7 +56,7 @@ impl Pane {
         self.flow.changed.notify_all();
         drop(state);
         #[cfg(unix)]
-        if let Some(group) = self.master.process_group_leader() {
+        if let Some(group) = self.master.as_ref().and_then(|m| m.process_group_leader()) {
             unsafe { libc::killpg(group, libc::SIGHUP) };
         }
         let _ = self.child.kill();
@@ -73,8 +75,8 @@ pub struct Ptys {
     panes: Mutex<HashMap<String, Pane>>,
     status_dir: PathBuf,
     settings: PathBuf,
-    /// Folder zsh reads `ZSHENV` from.
-    zsh: PathBuf,
+    /// Where the files that make the shell report its commands go.
+    integration: PathBuf,
 }
 
 impl Ptys {
@@ -83,10 +85,9 @@ impl Ptys {
         let _ = fs::remove_dir_all(&status_dir);
         fs::create_dir_all(&status_dir)?;
         let settings = data.to_path_buf();
-        let zsh = data.join("zsh");
-        fs::create_dir_all(&zsh)?;
-        fs::write(zsh.join(".zshenv"), ZSHENV)?;
-        Ok(Self { panes: Mutex::default(), status_dir, settings, zsh })
+        let integration = data.join(if cfg!(windows) { "powershell" } else { "zsh" });
+        fs::create_dir_all(&integration)?;
+        Ok(Self { panes: Mutex::default(), status_dir, settings, integration })
     }
 }
 
@@ -131,9 +132,7 @@ pub fn spawn(
         .openpty(PtySize { rows: req.rows, cols: req.cols, pixel_width: 0, pixel_height: 0 })
         .map_err(|e| e.to_string())?;
 
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    let mut cmd = CommandBuilder::new(&shell);
-    cmd.args(["-i", "-l"]);
+    let mut cmd = system::shell_command();
     cmd.cwd(cwd);
     // If Cais itself was started from inside a Claude session, don't leak it.
     for key in claude::LEAKED_ENV {
@@ -145,60 +144,32 @@ pub fn spawn(
     cmd.env("COLORFGBG", if req.light { "0;15" } else { "15;0" });
     cmd.env("TERM_PROGRAM", "Cais");
     cmd.env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"));
-    if std::env::var_os("LANG").is_none() && std::env::var_os("LC_ALL").is_none() {
-        cmd.env("LANG", "en_US.UTF-8");
-    }
-
     if std::env::var_os("EZA_COLORS").is_none() {
         cmd.env("EZA_COLORS", EZA_COLORS);
     }
-    let marks = !req.opencode && req.session.is_none() && Path::new(&shell).file_name().is_some_and(|n| n == "zsh");
-    if marks {
-        if let Some(own) = std::env::var_os("ZDOTDIR") {
-            cmd.env("CAIS_ZDOTDIR", own);
-        }
-        cmd.env("ZDOTDIR", &ptys.zsh);
-    }
-
+    let mut marks = false;
+    let prompt = req.prompt.as_deref().filter(|p| !p.trim().is_empty());
     let mut status = None;
     if req.opencode {
-        // By environment, so nothing goes through shell parsing
-        let mut run = String::from("opencode");
-        if let Some(session) = &req.session {
-            cmd.env("CAIS_SESSION", session);
-            run += " --session \"$CAIS_SESSION\"";
-        }
-        if let Some(prompt) = req.prompt.as_deref().filter(|p| !p.trim().is_empty()) {
-            cmd.env("CAIS_PROMPT", prompt);
-            run += " --prompt \"$CAIS_PROMPT\"";
-        }
-        cmd.args(["-c", &format!("{run}; exec \"$SHELL\" -i -l")]);
+        let mut args = Vec::new();
+        args.extend(req.session.as_deref().map(|s| ("--session", Some(("CAIS_SESSION", s)))));
+        args.extend(prompt.map(|p| ("--prompt", Some(("CAIS_PROMPT", p)))));
+        system::open_agent(&mut cmd, "opencode", &args);
     } else if let Some(session) = &req.session {
         let path = ptys.status_dir.join(&req.id);
         let resuming = claude::can_resume(cwd, session);
         let flag = if resuming { "--resume" } else { "--session-id" };
-        // Passed by environment, so the text never goes through shell parsing.
-        let message = match req.prompt.as_deref().filter(|p| !p.trim().is_empty()) {
-            Some(prompt) => {
-                cmd.env("CAIS_PROMPT", prompt);
-                " -- \"$CAIS_PROMPT\""
-            }
-            None => "",
-        };
         cmd.env("CAIS_STATUS", &path);
-        cmd.env("CAIS_SESSION", session);
         // One file per background: Claude rereads it while running
         let settings = ptys.settings.join(if req.light { "claude-light.json" } else { "claude-dark.json" });
         fs::write(&settings, claude::settings(req.light).to_string()).map_err(|e| e.to_string())?;
-        cmd.env("CAIS_SETTINGS", &settings);
-        // Leaving Claude drops into a normal shell instead of closing the pane.
-        cmd.args([
-            "-c",
-            &format!(
-                "claude {flag} \"$CAIS_SESSION\" --settings \"$CAIS_SETTINGS\"{message}; exec \"$SHELL\" -i -l"
-            ),
-        ]);
+        let settings = settings.to_string_lossy();
+        let mut args = vec![(flag, Some(("CAIS_SESSION", session.as_str()))), ("--settings", Some(("CAIS_SETTINGS", &*settings)))];
+        args.extend(prompt.map(|p| ("--", Some(("CAIS_PROMPT", p)))));
+        system::open_agent(&mut cmd, "claude", &args);
         status = Some(path);
+    } else {
+        marks = system::open_shell(&mut cmd, &ptys.integration).map_err(|e| e.to_string())?;
     }
 
     let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
@@ -218,7 +189,7 @@ pub fn spawn(
 
     let flow = Arc::new(Flow::default());
     let pane = Pane {
-        master: pair.master,
+        master: Some(pair.master),
         child,
         input,
         flow: flow.clone(),
@@ -228,6 +199,8 @@ pub fn spawn(
     if let Some(mut old) = ptys.panes.lock().unwrap().insert(req.id.clone(), pane) {
         old.close();
     }
+    #[cfg(windows)]
+    hang_up(app.clone(), req.id.clone());
 
     thread::spawn(move || {
         let mut buf = vec![0u8; 64 * 1024];
@@ -263,6 +236,25 @@ pub fn spawn(
     Ok(marks)
 }
 
+/// A console on Windows outlives its shell, so the reader would wait forever for more output. Letting
+/// go of it, once the shell is gone, makes the output end.
+#[cfg(windows)]
+fn hang_up(app: AppHandle, id: String) {
+    thread::spawn(move || loop {
+        thread::sleep(Duration::from_millis(200));
+        let ptys = app.state::<Ptys>();
+        let mut panes = ptys.panes.lock().unwrap();
+        let Some(pane) = panes.get_mut(&id) else { return };
+        if matches!(pane.child.try_wait(), Ok(None)) {
+            continue;
+        }
+        let master = pane.master.take();
+        drop(panes);
+        drop(master);
+        return;
+    });
+}
+
 // write/resize/ack run on the main thread, which keeps them in call order.
 #[tauri::command]
 pub fn write(ptys: State<'_, Ptys>, id: String, data: String) {
@@ -281,8 +273,8 @@ pub fn write(ptys: State<'_, Ptys>, id: String, data: String) {
 
 #[tauri::command]
 pub fn resize(ptys: State<'_, Ptys>, id: String, cols: u16, rows: u16) {
-    if let Some(pane) = ptys.panes.lock().unwrap().get(&id) {
-        let _ = pane.master.resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 });
+    if let Some(master) = ptys.panes.lock().unwrap().get(&id).and_then(|p| p.master.as_ref()) {
+        let _ = master.resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 });
     }
 }
 
@@ -315,47 +307,12 @@ pub struct Info {
     pub session: Option<String>,
 }
 
-#[cfg(target_os = "macos")]
-pub fn process_info(pid: i32) -> (Option<String>, Option<String>) {
-    use std::{ffi::CStr, mem};
-    unsafe {
-        let mut name = [0u8; 256];
-        let n = libc::proc_name(pid, name.as_mut_ptr().cast(), name.len() as u32);
-        let name = (n > 0).then(|| String::from_utf8_lossy(&name[..n as usize]).into_owned());
-        let mut info: libc::proc_vnodepathinfo = mem::zeroed();
-        let size = mem::size_of_val(&info) as i32;
-        let got = libc::proc_pidinfo(
-            pid,
-            libc::PROC_PIDVNODEPATHINFO,
-            0,
-            (&mut info as *mut libc::proc_vnodepathinfo).cast(),
-            size,
-        );
-        let cwd = (got == size).then(|| {
-            CStr::from_ptr(info.pvi_cdir.vip_path.as_ptr().cast())
-                .to_string_lossy()
-                .into_owned()
-        });
-        (name, cwd)
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-pub fn process_info(pid: i32) -> (Option<String>, Option<String>) {
-    let name = fs::read_to_string(format!("/proc/{pid}/comm")).ok();
-    let cwd = fs::read_link(format!("/proc/{pid}/cwd")).ok();
-    (
-        name.map(|n| n.trim().to_string()),
-        cwd.map(|c| c.to_string_lossy().into_owned()),
-    )
-}
-
-fn inspect(pane: &Pane) -> Info {
+fn inspect(pane: &Pane, processes: &Processes) -> Info {
     let mut info = Info::default();
-    #[cfg(unix)]
-    if let Some(pid) = pane.master.process_group_leader() {
-        (info.process, info.cwd) = process_info(pid);
-        info.busy = pane.child.process_id() != Some(pid as u32);
+    let shell = pane.child.process_id();
+    if let Some(pid) = pane.master.as_ref().and_then(|m| processes.foreground(&**m, shell)) {
+        (info.process, info.cwd) = system::process_info(pid);
+        info.busy = shell != Some(pid);
     }
     if let Some(path) = &pane.status {
         info.status = fs::read_to_string(path).ok().filter(|s| !s.is_empty());
@@ -375,6 +332,7 @@ pub fn watch(app: AppHandle) {
         loop {
             thread::sleep(Duration::from_millis(500));
             let ptys = app.state::<Ptys>();
+            let processes = Processes::now();
             let mut projects = HashMap::new();
             let mut agents = HashMap::new();
             let mut now: HashMap<String, Info> = ptys
@@ -384,7 +342,7 @@ pub fn watch(app: AppHandle) {
                 .iter()
                 .map(|(id, pane)| {
                     projects.insert(id.clone(), pane.project.clone());
-                    (id.clone(), inspect(pane))
+                    (id.clone(), inspect(pane, &processes))
                 })
                 .collect();
             for (id, project, agent, info) in app.state::<Chats>().inspect() {

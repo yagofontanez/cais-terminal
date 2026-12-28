@@ -1,10 +1,12 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useMeeting } from "./agenda";
 import { AGENTS } from "./chat";
 import { moving, useDeploys } from "./deploys";
-import { BranchIcon, CallIcon, ChatIcon, ClaudeIcon, CopiesIcon, DeployIcon, GlobeIcon, HistoryIcon, ShellIcon, SidebarIcon, SplitIcon } from "./icons";
+import { BranchIcon, CallIcon, ChatIcon, ClaudeIcon, CloseIcon, CopiesIcon, DeployIcon, GlobeIcon, HistoryIcon, MaximizeIcon, MinimizeIcon, ShellIcon, SidebarIcon, SplitIcon } from "./icons";
 import { isChat } from "./layout";
 import { actions, agentOf, currentPane, currentProject, paneTitle, type Project, rootOf, useStore } from "./store";
+import { keys, mac } from "./platform";
 
 const DEPLOY = { building: "Publicando", queued: "Na fila", ready: "No ar", error: "Deploy falhou", canceled: "Deploy cancelado" };
 
@@ -34,6 +36,18 @@ function Agenda() {
   );
 }
 
+/** Drawn here, because the header takes the place of the title bar of Windows. */
+function WindowButtons() {
+  const window = getCurrentWindow();
+  return (
+    <div className="window-buttons">
+      <button aria-label="Minimizar" title="Minimizar" onClick={() => void window.minimize()}><MinimizeIcon /></button>
+      <button aria-label="Maximizar ou restaurar" title="Maximizar ou restaurar" onClick={() => void window.toggleMaximize()}><MaximizeIcon /></button>
+      <button className="close" aria-label="Fechar o Cais" title="Fechar o Cais" onClick={() => void window.close()}><CloseIcon /></button>
+    </div>
+  );
+}
+
 export function Header() {
   const state = useStore();
   const project = currentProject(state);
@@ -42,7 +56,7 @@ export function Header() {
   const toggle = pane && isChat(pane) ? `Abrir no terminal do ${AGENTS[agentOf(pane)]}` : "Voltar para a conversa";
   return (
     <header data-tauri-drag-region>
-      {!state.sidebar && <button className="tool" aria-label="Mostrar lateral" title="Mostrar lateral (⌘B)" onClick={actions.toggleSidebar}><SidebarIcon /></button>}
+      {!state.sidebar && <button className="tool" aria-label="Mostrar lateral" title={keys("Mostrar lateral (⌘B)")} onClick={actions.toggleSidebar}><SidebarIcon /></button>}
       {project && (
         <>
           <div className="crumbs" data-tauri-drag-region>
@@ -53,7 +67,7 @@ export function Header() {
           <Agenda />
           <Deploy project={project} />
           {branch && (
-            <button className="branch" data-copy={!!pane?.work || undefined} aria-pressed={state.side === "review"} title={pane?.work ? "Revisar e juntar esta cópia (⌘G)" : "Revisar mudanças (⌘G)"} onClick={() => actions.side("review")}>
+            <button className="branch" data-copy={!!pane?.work || undefined} aria-pressed={state.side === "review"} title={pane?.work ? keys("Revisar e juntar esta cópia (⌘G)") : keys("Revisar mudanças (⌘G)")} onClick={() => actions.side("review")}>
               {pane?.work ? <CopiesIcon /> : <BranchIcon />} <span>{pane?.work ? branch.replace(/^cais\//, "") : branch}</span>
               {state.changes > 0 && <b aria-label={state.changes === 1 ? "1 arquivo alterado" : `${state.changes} arquivos alterados`}>{state.changes}</b>}
             </button>
@@ -62,11 +76,11 @@ export function Header() {
             {pane?.kind === "claude" && (
               <button className="tool" aria-label={toggle} title={toggle} onClick={() => actions.toggleView()}><ChatIcon /></button>
             )}
-            <button className="tool" aria-label="Prévia do site" title="Prévia do site (⌘E)" aria-pressed={state.side === "preview"} onClick={() => actions.side("preview")}><GlobeIcon /></button>
-            <button className="tool" aria-label="Nova conversa" title="Nova conversa (⌘N)" onClick={() => actions.home()}><ClaudeIcon /></button>
-            <button className="tool" aria-label="Novo terminal" title="Novo terminal (⌘T)" onClick={() => actions.newTab("shell")}><ShellIcon /></button>
-            <button className="tool" aria-label="Dividir" title="Dividir (⌘D)" onClick={() => actions.split("row")}><SplitIcon /></button>
-            <button className="tool" aria-label="Conversas anteriores" title="Conversas anteriores (⌘Y)" onClick={() => actions.overlay({ type: "history" })}><HistoryIcon /></button>
+            <button className="tool" aria-label="Prévia do site" title={keys("Prévia do site (⌘E)")} aria-pressed={state.side === "preview"} onClick={() => actions.side("preview")}><GlobeIcon /></button>
+            <button className="tool" aria-label="Nova conversa" title={keys("Nova conversa (⌘N)")} onClick={() => actions.home()}><ClaudeIcon /></button>
+            <button className="tool" aria-label="Novo terminal" title={keys("Novo terminal (⌘T)")} onClick={() => actions.newTab("shell")}><ShellIcon /></button>
+            <button className="tool" aria-label="Dividir" title={keys("Dividir (⌘D)")} onClick={() => actions.split("row")}><SplitIcon /></button>
+            <button className="tool" aria-label="Conversas anteriores" title={keys("Conversas anteriores (⌘Y)")} onClick={() => actions.overlay({ type: "history" })}><HistoryIcon /></button>
           </div>
         </>
       )}
@@ -76,6 +90,7 @@ export function Header() {
           {state.update === "installing" ? "Atualizando" : "Atualizar"}
         </button>
       )}
+      {!mac && <WindowButtons />}
     </header>
   );
 }

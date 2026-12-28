@@ -1,20 +1,18 @@
+use crate::system;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
     fs::{self, File},
     io::{BufRead, BufReader, Read, Seek, SeekFrom, Write},
-    os::unix::process::CommandExt,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
     sync::mpsc,
     thread,
     time::{Duration, UNIX_EPOCH},
 };
 
 fn config_dir() -> PathBuf {
-    std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| {
-        PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".claude")
-    })
+    std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| system::home().join(".claude"))
 }
 
 fn projects_dir() -> PathBuf {
@@ -23,7 +21,7 @@ fn projects_dir() -> PathBuf {
 
 /// Claude Code names each transcript folder after the working directory, with symlinks resolved.
 fn encode(path: &str) -> String {
-    let real = fs::canonicalize(path).map_or_else(|_| path.to_string(), |p| p.to_string_lossy().into_owned());
+    let real = system::real(path).map_or_else(|_| path.to_string(), |p| p.to_string_lossy().into_owned());
     real.chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect()
@@ -34,12 +32,12 @@ pub fn transcript_path(cwd: &str, session: &str) -> PathBuf {
 }
 
 /// Without a terminal Claude skips its "trust this folder?" question, so Cais asks it instead.
-/// A folder inside a trusted one is trusted, as in Claude itself.
+/// A folder inside a trusted one is trusted, as in Claude itself. It writes C:/a even on Windows.
 #[tauri::command(async)]
 pub fn claude_trusts(cwd: String) -> bool {
     let file = match std::env::var_os("CLAUDE_CONFIG_DIR") {
         Some(dir) => PathBuf::from(dir),
-        None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()),
+        None => system::home(),
     }
     .join(".claude.json");
     fs::read(file)
@@ -51,7 +49,7 @@ pub fn claude_trusts(cwd: String) -> bool {
 fn trusts(config: &Value, cwd: &str) -> bool {
     Path::new(cwd)
         .ancestors()
-        .any(|dir| config["projects"][&*dir.to_string_lossy()]["hasTrustDialogAccepted"] == true)
+        .any(|dir| config["projects"][dir.to_string_lossy().replace('\\', "/")]["hasTrustDialogAccepted"] == true)
 }
 
 /// Set by a running Claude session; Cais may have been started from inside one.
@@ -104,28 +102,19 @@ fn parse_commands(line: &str) -> Option<Vec<SlashCommand>> {
 /// to the model, and hooks and MCP servers stay off.
 #[tauri::command(async)]
 pub fn claude_commands(path: String) -> Result<Vec<SlashCommand>, String> {
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    let mut cmd = Command::new(shell);
-    cmd.args([
-        "-i",
-        "-l",
-        "-c",
-        "exec claude -p --input-format stream-json --output-format stream-json --verbose \
-         --strict-mcp-config --no-session-persistence --settings '{\"disableAllHooks\":true}'",
-    ])
-    .current_dir(path)
+    let mut cmd = system::agent(
+        "claude",
+        &[
+            "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+            "--strict-mcp-config", "--no-session-persistence", "--settings", r#"{"disableAllHooks":true}"#,
+        ],
+    );
+    cmd.current_dir(path)
     .stdin(Stdio::piped())
     .stdout(Stdio::piped())
     .stderr(Stdio::null());
     for key in LEAKED_ENV {
         cmd.env_remove(key);
-    }
-    // Its own session, so an interactive shell cannot take over the terminal Cais came from
-    unsafe {
-        cmd.pre_exec(|| {
-            libc::setsid();
-            Ok(())
-        });
     }
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
     let mut input = child.stdin.take().ok_or("sem entrada")?;
@@ -310,7 +299,10 @@ mod tests {
     #[test]
     fn encodes_like_claude() {
         assert_eq!(encode("/Users/a/meu_app.com"), "-Users-a-meu-app-com");
+        #[cfg(target_os = "macos")]
         assert_eq!(encode("/tmp"), "-private-tmp");
+        #[cfg(windows)]
+        assert_eq!(encode(r"C:\Windows"), "C--Windows");
     }
 
     #[test]

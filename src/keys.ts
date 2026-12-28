@@ -1,10 +1,17 @@
 import { actions, currentTab, getState } from "./store";
 import { terminals } from "./term";
+import { command, mac } from "./platform";
+
+const inTerminal = (e: KeyboardEvent) => !!(e.target as Element).closest?.(".terminal");
+const COMMAND = mac ? "Meta" : "Control";
+
+/** What the web view of Windows would do by itself, such as reloading the interface. */
+const browserKey = (e: KeyboardEvent) => !mac && !inTerminal(e) && (/^F[357]$/.test(e.key) || (command(e) && !e.altKey && /^[rfgp]$/i.test(e.key)));
 
 /** App shortcuts, caught before the terminal sees them. Returns true when handled. */
 function handle(e: KeyboardEvent): boolean {
   if (e.key === "Tab" && e.ctrlKey) return actions.cycleTab(e.shiftKey ? -1 : 1), true;
-  if (!e.metaKey || e.ctrlKey) return false;
+  if (!command(e)) return false;
 
   if (e.altKey) {
     const side = ({ ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" } as const)[e.key];
@@ -21,7 +28,11 @@ function handle(e: KeyboardEvent): boolean {
     return blocks.jump(e.key === "ArrowUp" ? -1 : 1), true;
   }
   const key = e.key.toLowerCase();
-  if (e.shiftKey) {
+  const letter = !mac && /^[a-z]$/.test(key);
+  // On Windows the terminal needs Ctrl with letters for itself; with Shift they are always Cais's
+  if (letter && !e.shiftKey && inTerminal(e)) return false;
+  if (letter && e.shiftKey && key === "s") return actions.split("col"), true;
+  if (e.shiftKey && !letter) {
     if (key === "d") return actions.split("col"), true;
     if (e.code === "BracketLeft" || key === "{") return actions.cycleTab(-1), true;
     if (e.code === "BracketRight" || key === "}") return actions.cycleTab(1), true;
@@ -58,11 +69,12 @@ export function installKeys() {
   window.addEventListener(
     "keydown",
     (e) => {
-      if (e.key === "Meta") document.documentElement.dataset.command = "";
+      if (e.key === COMMAND) document.documentElement.dataset.command = "";
       else delete document.documentElement.dataset.command;
       const { overlay } = getState();
       // ⌘P and ⌘Y switch between lists; anything else waits for the dialog to close
-      if (overlay && !(e.metaKey && (overlay.type === "palette" || overlay.type === "history") && /^[py]$/i.test(e.key))) return;
+      if (browserKey(e)) e.preventDefault();
+      if (overlay && !(command(e) && (overlay.type === "palette" || overlay.type === "history") && /^[py]$/i.test(e.key))) return;
       if (handle(e)) {
         e.preventDefault();
         e.stopPropagation();
@@ -71,6 +83,6 @@ export function installKeys() {
     true,
   );
   const release = () => delete document.documentElement.dataset.command;
-  window.addEventListener("keyup", (e) => e.key === "Meta" && release(), true);
+  window.addEventListener("keyup", (e) => e.key === COMMAND && release(), true);
   window.addEventListener("blur", release);
 }

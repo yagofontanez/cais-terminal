@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 import { chats } from "./chats";
 import { leaves } from "./layout";
+import { mac } from "./platform";
 import { hush } from "./sounds";
 import { cancels, chosen, headline, type News, type Spoken, spokenAsk, yesOrNo } from "./spoken";
 import { currentTab, getState, paneTitle, panesOf, rootOf, subscribe } from "./store";
@@ -102,7 +103,9 @@ async function speak(text: string, to?: OnAir["to"]) {
   const mine = ++turn;
   clearTimeout(timer);
   show({ is: "speaking", text, to });
-  if (to) watchKey();
+  // Answers are spoken, and only macOS recognizes speech by itself
+  const answerable = mac && !!to;
+  if (answerable) watchKey();
   try {
     await say(text);
   } catch (error) {
@@ -110,7 +113,7 @@ async function speak(text: string, to?: OnAir["to"]) {
     return;
   }
   if (mine !== turn) return;
-  if (!to) return hangUp();
+  if (!answerable) return hangUp();
   show({ is: "open", text, to });
   timer = window.setTimeout(hangUp, WINDOW);
 }

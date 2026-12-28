@@ -8,6 +8,7 @@ import { CheckIcon, ChevronIcon, CloseIcon } from "./icons";
 import { isChat, type Work } from "./layout";
 import { type Changed, type Joining, type Piece, pieces, type Review, tally } from "./review";
 import { actions, currentPane, panesOf, type Project, useStore } from "./store";
+import { command, keys } from "./platform";
 
 /** Messages being written, one per folder. */
 const messages = new Map<string, string>();
@@ -234,7 +235,7 @@ export function ReviewPanel({ project, work }: { project: Project; work?: Work }
         <span className="grow" />
         {!work && !!review?.ahead && <small>{review.ahead} para enviar</small>}
         {!work && !!review?.behind && <small title="Faça git pull antes de enviar">{review.behind} para baixar</small>}
-        <button className="tool" aria-label="Fechar" title="Fechar (⌘G)" onClick={() => actions.side(null)}><CloseIcon /></button>
+        <button className="tool" aria-label="Fechar" title={keys("Fechar (⌘G)")} onClick={() => actions.side(null)}><CloseIcon /></button>
       </header>
       {body}
       {review && (
@@ -255,7 +256,7 @@ export function ReviewPanel({ project, work }: { project: Project; work?: Work }
                   rows={Math.min(8, Math.max(2, message.split("\n").length))}
                   onChange={(e) => setMessage(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key !== "Enter" || !e.metaKey || !ready) return;
+                    if (e.key !== "Enter" || !command(e) || !ready) return;
                     e.preventDefault();
                     void commit(false);
                   }}

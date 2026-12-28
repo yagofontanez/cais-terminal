@@ -1,3 +1,4 @@
+use crate::system;
 use serde::Serialize;
 use std::{
     collections::{HashMap, HashSet},
@@ -22,20 +23,23 @@ const ROOTS: &[&str] = &[
 /// plus siblings of the projects they already added.
 #[tauri::command(async)]
 pub fn list_candidates(known: Vec<String>) -> Vec<Candidate> {
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    let home = system::home();
     let mut roots: Vec<PathBuf> = ROOTS.iter().map(|r| home.join(r)).collect();
+    // On Windows code often lives next to the user's folder, as in C:\dev
+    let drive = home.ancestors().last().filter(|_| cfg!(windows)).map(Path::to_path_buf);
+    roots.extend(drive.iter().flat_map(|d| ROOTS.iter().map(|r| d.join(r))));
     roots.extend(
         known
             .iter()
             .filter_map(|p| Path::new(p).parent())
-            .filter(|p| *p != home && p.starts_with(&home))
+            .filter(|p| *p != home && p.parent().is_some() && (cfg!(windows) || p.starts_with(&home)))
             .map(Path::to_path_buf),
     );
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for root in roots {
         // canonicalize also folds "Projetos"/"projetos" on case-insensitive disks
-        let Ok(root) = root.canonicalize() else { continue };
+        let Ok(root) = system::real(root) else { continue };
         if !seen.insert(root.clone()) {
             continue;
         }

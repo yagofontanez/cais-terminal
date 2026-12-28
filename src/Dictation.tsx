@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useRef } from "react";
 import { CloseIcon, MicIcon } from "./icons";
 import { answering } from "./onair";
 import { cancel, dictate, finish, HOLD, join, levels, useVoice, type Voice } from "./voice";
+import { mac } from "./platform";
 
 /** Hold the right ⌥, or click the button, and speak: the words appear where the cursor is. */
 export function useDictation(id: string, on: boolean, field: RefObject<HTMLTextAreaElement | null>, write: (text: string) => void) {
@@ -22,7 +23,8 @@ export function useDictation(id: string, on: boolean, field: RefObject<HTMLTextA
   const latest = useRef(start);
   latest.current = start;
   useEffect(() => {
-    if (!on) return;
+    // Only macOS recognizes speech by itself, and on Windows this key types accents
+    if (!on || !mac) return;
     let timer = 0;
     let held = false;
     const down = (e: KeyboardEvent) => {

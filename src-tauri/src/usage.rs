@@ -1,13 +1,12 @@
 //! What conversations cost. Both agents keep their own count, so nothing is estimated here: Claude
 //! writes it in the transcript, opencode in its database. Prices are the list prices of the API.
-use crate::claude;
+use crate::{claude, system};
 use serde::Serialize;
 use serde_json::Value;
 use std::{
     fs::File,
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
-    process::Command,
 };
 
 #[derive(Serialize, Default, Debug, PartialEq)]
@@ -104,18 +103,79 @@ fn parse_opencode(output: &str) -> Vec<Usage> {
         .collect()
 }
 
+/// The rows, as JSON.
+#[cfg(unix)]
+fn ask(db: &Path, query: &str) -> Option<String> {
+    let output = std::process::Command::new("/usr/bin/sqlite3").args(["-readonly", "-json"]).arg(db).arg(query).output().ok()?;
+    Some(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// The rows, as JSON. Windows has no sqlite3 program, but it has the library.
+#[cfg(windows)]
+fn ask(db: &Path, query: &str) -> Option<String> {
+    use std::{
+        ffi::{c_char, c_int, c_void, CStr, CString},
+        ptr::{null, null_mut},
+    };
+    #[link(name = "winsqlite3", kind = "raw-dylib")]
+    extern "system" {
+        fn sqlite3_open_v2(file: *const c_char, db: *mut *mut c_void, flags: c_int, vfs: *const c_char) -> c_int;
+        fn sqlite3_close(db: *mut c_void) -> c_int;
+        fn sqlite3_busy_timeout(db: *mut c_void, ms: c_int) -> c_int;
+        fn sqlite3_prepare_v2(db: *mut c_void, sql: *const c_char, size: c_int, statement: *mut *mut c_void, tail: *mut *const c_char) -> c_int;
+        fn sqlite3_step(statement: *mut c_void) -> c_int;
+        fn sqlite3_finalize(statement: *mut c_void) -> c_int;
+        fn sqlite3_column_count(statement: *mut c_void) -> c_int;
+        fn sqlite3_column_name(statement: *mut c_void, column: c_int) -> *const c_char;
+        fn sqlite3_column_type(statement: *mut c_void, column: c_int) -> c_int;
+        fn sqlite3_column_int64(statement: *mut c_void, column: c_int) -> i64;
+        fn sqlite3_column_double(statement: *mut c_void, column: c_int) -> f64;
+        fn sqlite3_column_text(statement: *mut c_void, column: c_int) -> *const c_char;
+    }
+    const READ_ONLY: c_int = 1;
+    const ROW: c_int = 100;
+    let file = CString::new(db.to_string_lossy().as_bytes()).ok()?;
+    let query = CString::new(query).ok()?;
+    let mut rows: Vec<Value> = Vec::new();
+    unsafe {
+        let mut db = null_mut();
+        if sqlite3_open_v2(file.as_ptr(), &mut db, READ_ONLY, null()) != 0 {
+            sqlite3_close(db);
+            return None;
+        }
+        sqlite3_busy_timeout(db, 1000);
+        let mut statement = null_mut();
+        if sqlite3_prepare_v2(db, query.as_ptr(), -1, &mut statement, null_mut()) == 0 {
+            while sqlite3_step(statement) == ROW {
+                let row = (0..sqlite3_column_count(statement)).map(|i| {
+                    let value = match sqlite3_column_type(statement, i) {
+                        1 => sqlite3_column_int64(statement, i).into(),
+                        2 => sqlite3_column_double(statement, i).into(),
+                        5 => Value::Null,
+                        _ => CStr::from_ptr(sqlite3_column_text(statement, i)).to_string_lossy().into(),
+                    };
+                    (CStr::from_ptr(sqlite3_column_name(statement, i)).to_string_lossy().into_owned(), value)
+                });
+                rows.push(Value::Object(row.collect()));
+            }
+        }
+        sqlite3_finalize(statement);
+        sqlite3_close(db);
+    }
+    serde_json::to_string(&rows).ok()
+}
+
 /// Read straight from the database, because opencode only tells the total of everything.
 fn of_opencode(path: &str) -> Vec<Usage> {
     let data = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"));
+        .unwrap_or_else(|| system::home().join(".local/share"));
     let db = data.join("opencode/opencode.db");
     if !db.exists() {
         return Vec::new();
     }
     let query = QUERY.replace("{}", &path.replace('\'', "''"));
-    let output = Command::new("/usr/bin/sqlite3").args(["-readonly", "-json"]).arg(db).arg(query).output();
-    output.map(|o| parse_opencode(&String::from_utf8_lossy(&o.stdout))).unwrap_or_default()
+    parse_opencode(&ask(&db, &query).unwrap_or_default())
 }
 
 /// Every conversation of a project that cost something, the most expensive first.
@@ -136,7 +196,7 @@ pub fn usage_of(cwd: String, session: String) -> Option<Usage> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, process::Stdio};
+    use std::fs;
 
     #[test]
     fn finds_the_last_count_in_a_long_transcript() {
@@ -154,13 +214,13 @@ mod tests {
 
     #[test]
     fn adds_subagents_to_their_conversation() {
+        // Data in the query itself, since the database is only ever read
         let sql = format!(
-            "create table session (id text, parent_id text, directory text, title text, cost real, tokens_input int, tokens_output int, tokens_reasoning int, tokens_cache_read int, tokens_cache_write int, model text, time_updated int);\
-             insert into session values ('a', null, '/x''y', 'Login', 1.5, 1, 1, 1, 7, 1, '{{\"id\":\"big\"}}', 5000), ('b', 'a', '/x''y', 'sub', 0.5, 1, 1, 0, 0, 0, '{{\"id\":\"small\"}}', 9000), ('c', null, '/z', 'other', 1, 1, 1, 1, 1, 1, null, 1);{}",
+            "with session (id, parent_id, directory, title, cost, tokens_input, tokens_output, tokens_reasoning, tokens_cache_read, tokens_cache_write, model, time_updated) as (\
+             values ('a', null, '/x''y', 'Login', 1.5, 1, 1, 1, 7, 1, '{{\"id\":\"big\"}}', 5000), ('b', 'a', '/x''y', 'sub', 0.5, 1, 1, 0, 0, 0, '{{\"id\":\"small\"}}', 9000), ('c', null, '/z', 'other', 1, 1, 1, 1, 1, 1, null, 1)) {}",
             QUERY.replace("{}", "/x''y")
         );
-        let output = Command::new("/usr/bin/sqlite3").args(["-json", ":memory:", &sql]).stderr(Stdio::inherit()).output().unwrap();
-        let list = parse_opencode(&String::from_utf8_lossy(&output.stdout));
+        let list = parse_opencode(&ask(Path::new(":memory:"), &sql).unwrap());
         assert_eq!(list.len(), 1);
         assert_eq!((list[0].id.as_str(), list[0].title.as_str(), list[0].cost, list[0].tokens, list[0].modified), ("a", "Login", 2.0, 6, 9));
         assert_eq!(list[0].models, ["big", "small"]);

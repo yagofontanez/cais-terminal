@@ -10,9 +10,10 @@ import { Blocks } from "./blocks";
 import { pastedFiles, quote, savePasted } from "./attachments";
 import type { Pane } from "./layout";
 import { corona, terminalTheme, type Theme } from "./theme";
+import { command, mac } from "./platform";
 
 const FONT =
-  '"Geist Mono Variable", "Symbols Nerd Font Mono", "MesloLGS NF", "JetBrainsMono Nerd Font", "Hack Nerd Font", Menlo, monospace';
+  '"Geist Mono Variable", "Symbols Nerd Font Mono", "MesloLGS NF", "JetBrainsMono Nerd Font", "Hack Nerd Font", Menlo, "Cascadia Mono", Consolas, monospace';
 const ACK_EVERY = 128 * 1024;
 
 type Style = { corona: number; fontSize: number; theme: Theme };
@@ -23,6 +24,7 @@ const minimumContrast = (theme: Theme) => (theme.light ? 4.5 : 2.5);
 
 const encoder = (key: string, e: KeyboardEvent, claude: boolean): string | null => {
   if (key === "Enter" && e.shiftKey && claude) return "\x1b\r"; // new line in the prompt
+  if (!mac) return null;
   if (e.metaKey && !e.altKey && !e.ctrlKey) {
     if (key === "ArrowLeft") return "\x01";
     if (key === "ArrowRight") return "\x05";
@@ -46,6 +48,8 @@ class Session {
   private observer?: ResizeObserver;
   private started = false;
   private live = false;
+  /** Sent before the shell was ready. The console of Windows asks where the cursor is, and waits for the answer. */
+  private early = "";
   private disposed = false;
   private unacked = 0;
   readonly blocks?: Blocks;
@@ -67,13 +71,14 @@ class Session {
       scrollback: 10_000,
       theme: terminalTheme(corona(context.corona), context.theme),
       minimumContrastRatio: minimumContrast(context.theme),
-      linkHandler: { activate: (e, url) => void (e.metaKey && openUrl(url)) },
+      ...(mac ? {} : { windowsPty: { backend: "conpty" as const } }),
+      linkHandler: { activate: (e, url) => void (command(e) && openUrl(url)) },
     });
     this.term.loadAddon(this.fitter);
     this.term.loadAddon(this.search);
     this.term.loadAddon(new Unicode11Addon());
     this.term.unicode.activeVersion = "11";
-    this.term.loadAddon(new WebLinksAddon((e, url) => void (e.metaKey && openUrl(url))));
+    this.term.loadAddon(new WebLinksAddon((e, url) => void (command(e) && openUrl(url))));
     this.term.onData((data) => this.send(data));
     if (pane.kind === "shell") {
       this.first = context.first;
@@ -86,6 +91,7 @@ class Session {
     });
     if (pane.kind === "claude") this.term.onTitleChange(onTitle);
     this.term.attachCustomKeyEventHandler((e) => {
+      if (!mac && this.clipboard(e)) return false;
       const data = encoder(e.key, e, pane.kind === "claude");
       if (data === null) return true;
       if (e.type === "keydown") {
@@ -96,8 +102,23 @@ class Session {
     });
   }
 
+  /** Ctrl+C copies when something is selected, and Ctrl+V is left for the web view to paste. */
+  private clipboard(e: KeyboardEvent) {
+    if (!command(e) || e.altKey) return false;
+    const key = e.key.toLowerCase();
+    if (key === "v") return true;
+    if (key !== "c" || !(e.shiftKey || this.term.hasSelection())) return false;
+    if (e.type === "keydown") {
+      e.preventDefault();
+      if (this.term.hasSelection()) void navigator.clipboard.writeText(this.term.getSelection());
+      this.term.clearSelection();
+    }
+    return true;
+  }
+
   send(data: string) {
     if (this.live) void invoke("write", { id: this.pane.id, data });
+    else this.early += data;
   }
 
   private typeFirst() {
@@ -183,6 +204,8 @@ class Session {
       });
       if (this.disposed) return void invoke("kill", { id });
       this.live = true;
+      if (this.early) this.send(this.early);
+      this.early = "";
       this.typeFirstAfter(marks ? 10_000 : 1000);
       if (this.term.cols !== cols || this.term.rows !== rows)
         void invoke("resize", { id, cols: this.term.cols, rows: this.term.rows });

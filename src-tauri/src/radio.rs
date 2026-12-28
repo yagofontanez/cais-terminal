@@ -1,24 +1,33 @@
-//! The agents' radio: says out loud who finished or needs an answer, with the Mac's own voices, and
+//! The agents' radio: says out loud who finished or needs an answer, with the system's own voices, and
 //! notices the right ⌥ held to answer, even while another app is in front.
+#[cfg(windows)]
+#[path = "radio/windows.rs"]
+mod voice;
+
+#[cfg(target_os = "macos")]
 use std::{
     io::Write,
     process::{Child, Command, Stdio},
-    sync::{
-        atomic::{AtomicU64, Ordering},
-        Mutex,
-    },
+    sync::Mutex,
+};
+use std::{
+    sync::atomic::{AtomicU64, Ordering},
     thread,
     time::{Duration, Instant},
 };
 use tauri::{async_runtime::spawn_blocking, ipc::Channel};
+#[cfg(windows)]
+use voice::{in_a_call, say, stop};
 
 /// The same wait as in the message field, in voice.ts.
 const HOLD: Duration = Duration::from_millis(220);
+#[cfg(target_os = "macos")]
 static SPEAKING: Mutex<Option<Child>> = Mutex::new(None);
 /// Goes up whenever the key does not have to be looked at anymore.
 static TURN: AtomicU64 = AtomicU64::new(0);
 
 /// The best Brazilian voice in the list `say` gives. Downloaded ones sound better than those that come with the Mac.
+#[cfg(target_os = "macos")]
 fn pick_voice(list: &str) -> Option<String> {
     let voices: Vec<&str> = list.lines().filter_map(|l| Some(l.split_once(" pt_BR ")?.0.trim())).collect();
     let quality = |v: &&&str| ["Premium", "Enhanced", "Aprimorada"].iter().any(|q| v.contains(q));
@@ -26,10 +35,12 @@ fn pick_voice(list: &str) -> Option<String> {
 }
 
 /// `say` obeys orders written as [[...]] inside the text.
+#[cfg(target_os = "macos")]
 fn plain(text: &str) -> String {
     text.chars().map(|c| if matches!(c, '[' | ']') || c.is_control() { ' ' } else { c }).collect()
 }
 
+#[cfg(target_os = "macos")]
 fn stop() {
     if let Some(mut child) = SPEAKING.lock().unwrap().take() {
         let _ = child.kill();
@@ -52,10 +63,6 @@ fn in_a_call() -> bool {
         .and_then(|device| read(device, kAudioDevicePropertyDeviceIsRunningSomewhere))
         .is_some_and(|running| running != 0)
 }
-#[cfg(not(target_os = "macos"))]
-fn in_a_call() -> bool {
-    false
-}
 
 /// Whether it can talk now.
 #[tauri::command(async)]
@@ -63,42 +70,43 @@ pub fn radio_free() -> bool {
     !in_a_call()
 }
 
+#[cfg(target_os = "macos")]
+fn say(text: &str) -> Result<bool, String> {
+    static VOICE: Mutex<Option<Option<String>>> = Mutex::new(None);
+    let voice = VOICE
+        .lock()
+        .unwrap()
+        .get_or_insert_with(|| {
+            let list = Command::new("/usr/bin/say").args(["-v", "?"]).output().ok()?;
+            pick_voice(&String::from_utf8_lossy(&list.stdout))
+        })
+        .clone()
+        .ok_or("Este Mac não tem uma voz em português. Baixe uma em Ajustes, Acessibilidade, Conteúdo Falado.")?;
+    stop();
+    let mut child = Command::new("/usr/bin/say").args(["-v", &voice, "-f", "-"]).stdin(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
+    let id = child.id();
+    if let Some(mut input) = child.stdin.take() {
+        let _ = input.write_all(plain(text).as_bytes());
+    }
+    *SPEAKING.lock().unwrap() = Some(child);
+    loop {
+        {
+            let mut now = SPEAKING.lock().unwrap();
+            // Stopped, or already saying something else
+            let Some(child) = now.as_mut().filter(|c| c.id() == id) else { return Ok(false) };
+            if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+                *now = None;
+                return Ok(status.success());
+            }
+        }
+        thread::sleep(Duration::from_millis(40));
+    }
+}
+
 /// Returns when it finished talking. False when it was stopped halfway.
 #[tauri::command]
 pub async fn radio_say(text: String) -> Result<bool, String> {
-    spawn_blocking(move || {
-        static VOICE: Mutex<Option<Option<String>>> = Mutex::new(None);
-        let voice = VOICE
-            .lock()
-            .unwrap()
-            .get_or_insert_with(|| {
-                let list = Command::new("/usr/bin/say").args(["-v", "?"]).output().ok()?;
-                pick_voice(&String::from_utf8_lossy(&list.stdout))
-            })
-            .clone()
-            .ok_or("Este Mac não tem uma voz em português. Baixe uma em Ajustes, Acessibilidade, Conteúdo Falado.")?;
-        stop();
-        let mut child = Command::new("/usr/bin/say").args(["-v", &voice, "-f", "-"]).stdin(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
-        let id = child.id();
-        if let Some(mut input) = child.stdin.take() {
-            let _ = input.write_all(plain(&text).as_bytes());
-        }
-        *SPEAKING.lock().unwrap() = Some(child);
-        loop {
-            {
-                let mut now = SPEAKING.lock().unwrap();
-                // Stopped, or already saying something else
-                let Some(child) = now.as_mut().filter(|c| c.id() == id) else { return Ok(false) };
-                if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-                    *now = None;
-                    return Ok(status.success());
-                }
-            }
-            thread::sleep(Duration::from_millis(40));
-        }
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    spawn_blocking(move || say(&text)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command(async)]
@@ -164,8 +172,10 @@ pub fn radio_unkey() {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "macos")]
     use super::*;
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn prefers_a_downloaded_voice() {
         let list = "Alice               it_IT    # Ciao\nEddy (Português (Brasil)) pt_BR    # Olá\nLuciana             pt_BR    # Olá\n";
@@ -174,6 +184,7 @@ mod tests {
         assert_eq!(pick_voice("Alice               it_IT    # Ciao\n"), None);
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn a_name_cannot_give_orders_to_the_voice() {
         assert_eq!(plain("loja [[volm 1]]\nfim"), "loja   volm 1   fim");

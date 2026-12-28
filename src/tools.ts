@@ -1,5 +1,5 @@
-import { nameOf } from "./attachments";
 import type { Hunk, Tool } from "./chat";
+import { nameOf, shortPath } from "./platform";
 
 type Call = Pick<Tool, "name" | "input">;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -7,7 +7,7 @@ const host = (url: string) => /^https?:\/\/([^/]+)/.exec(url)?.[1] ?? url;
 
 /** What a tool does, in words: a verb and its target. */
 export function describe({ name, input }: Call, root: string): { verb: string; target: string } {
-  const path = (p: unknown) => (str(p).startsWith(`${root}/`) ? str(p).slice(root.length + 1) : str(p).replace(/^\/Users\/[^/]+/, "~"));
+  const path = (p: unknown) => shortPath(str(p), root);
   const mcp = /^mcp__(.+?)__(.+)$/.exec(name);
   if (mcp) return { verb: mcp[1].replace(/^(claude_ai|plugin)_/, "").replace(/_+/g, " "), target: mcp[2].replace(/_+/g, " ") };
   switch (name) {
@@ -58,4 +58,22 @@ export function always(suggestions: any[]): string | null {
   if (first.type === "addDirectories") return `Sempre permitir em ${first.directories?.map(nameOf).join(", ")}`;
   if (first.type !== "addRules" || first.behavior !== "allow") return null;
   return `Sempre permitir ${first.rules.map((r: any) => r.ruleContent || r.toolName).join(", ")}`;
+}
+
+const PROMPT = /^(\S+@\S+[:~ ].*[#$%] |PS [A-Z]:\\.*> )/i;
+const TABLE = /^ *\|?( *:?-+:? *\|)+/;
+const COLUMNS = /\S( {3,}|\t+)\S|[-=]{4,}\+[-=]/;
+
+/** Tells what was pasted from a terminal, which only makes sense in columns, from what was written. */
+export function pasted(text: string): { text: string; output: boolean }[] {
+  const parts: { text: string; output: boolean }[] = [];
+  for (const piece of text.split(/(^ *```[^]*?^ *```[^\n]*$|\n\s*\n)/m)) {
+    const lines = piece.split("\n");
+    const markdown = piece.trimStart().startsWith("```") || lines.some((l) => TABLE.test(l));
+    const output = !markdown && (lines.some((l) => PROMPT.test(l)) || lines.filter((l) => COLUMNS.test(l)).length > 1);
+    const last = parts.at(-1);
+    if (last && (last.output === output || !piece.trim())) last.text += piece;
+    else if (piece.trim()) parts.push({ text: piece, output });
+  }
+  return parts.map((p) => ({ ...p, text: p.output ? p.text.replace(/^\n+|\s+$/g, "") : p.text.trim() }));
 }

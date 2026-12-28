@@ -1,23 +1,24 @@
 //! The project's site, shown next to the conversation. It runs in a web view of its own, on top of
 //! the interface: a page there cannot talk to Cais, and pages that refuse to be framed still open.
-use crate::pty;
-use objc2::{rc::Retained, runtime::AnyObject, MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSView};
-use objc2_foundation::{NSDictionary, NSError, NSPoint, NSRect, NSSize, NSString, NSURLRequest, NSURL};
-use objc2_web_kit::{WKContentWorld, WKUserScript, WKUserScriptInjectionTime, WKWebView, WKWebViewConfiguration};
+#[cfg(target_os = "macos")]
+#[path = "preview/macos.rs"]
+mod view;
+#[cfg(windows)]
+#[path = "preview/windows.rs"]
+mod view;
+
+use crate::system;
 use serde::{Deserialize, Serialize};
 use std::{
-    cell::RefCell,
     collections::{HashMap, HashSet},
-    fs,
     io::{Read, Write},
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream},
     path::Path,
     process::Command,
-    sync::{mpsc, Mutex},
+    sync::Mutex,
     time::Duration,
 };
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Server {
@@ -28,8 +29,41 @@ pub struct Server {
     page: bool,
 }
 
+/// Addresses and programs listening on this computer.
+#[cfg(unix)]
+fn listening() -> Vec<(u32, u16)> {
+    let output = Command::new("/usr/sbin/lsof").args(["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"]).output();
+    output.map(|o| parse_listening(&String::from_utf8_lossy(&o.stdout))).unwrap_or_default()
+}
+
+#[cfg(windows)]
+fn listening() -> Vec<(u32, u16)> {
+    let mut cmd = Command::new("netstat");
+    system::detach(&mut cmd);
+    let output = cmd.args(["-a", "-n", "-o"]).output();
+    output.map(|o| parse_listening(&String::from_utf8_lossy(&o.stdout))).unwrap_or_default()
+}
+
+/// Reads `netstat -ano`. The name of the state is translated, but only who listens has nobody on
+/// the other side.
+#[cfg(windows)]
+fn parse_listening(output: &str) -> Vec<(u32, u16)> {
+    output
+        .lines()
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            let [protocol, local, remote, .., pid] = fields[..] else { return None };
+            if protocol != "TCP" || !remote.ends_with(":0") {
+                return None;
+            }
+            Some((pid.parse().ok()?, local.rsplit(':').next()?.parse().ok()?))
+        })
+        .collect()
+}
+
 /// Reads `lsof -F pcn`: a line per fact, each starting with a letter.
-fn parse_listening(output: &str) -> Vec<(i32, u16)> {
+#[cfg(unix)]
+fn parse_listening(output: &str) -> Vec<(u32, u16)> {
     let mut pid = 0;
     let mut found = Vec::new();
     for line in output.lines() {
@@ -66,15 +100,14 @@ fn answers_with_page(port: u16) -> Option<bool> {
 #[tauri::command(async)]
 pub fn preview_servers(path: String) -> Vec<Server> {
     // Asked once per server: each request shows up in its log
-    static KNOWN: Mutex<Option<HashMap<(i32, u16), Option<bool>>>> = Mutex::new(None);
-    let Ok(output) = Command::new("/usr/sbin/lsof").args(["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"]).output() else { return Vec::new() };
-    let root = fs::canonicalize(&path).unwrap_or_else(|_| path.into());
+    static KNOWN: Mutex<Option<HashMap<(u32, u16), Option<bool>>>> = Mutex::new(None);
+    let root = system::real(&path).unwrap_or_else(|_| path.into());
     let mut seen = HashSet::new();
-    let mut found: Vec<Server> = parse_listening(&String::from_utf8_lossy(&output.stdout))
+    let mut found: Vec<Server> = listening()
         .into_iter()
-        .filter(|(pid, port)| *pid != std::process::id() as i32 && seen.insert((*pid, *port)))
+        .filter(|(pid, port)| *pid != std::process::id() && seen.insert((*pid, *port)))
         .filter_map(|(pid, port)| {
-            let (process, cwd) = pty::process_info(pid);
+            let (process, cwd) = system::process_info(pid);
             if !Path::new(&cwd?).starts_with(&root) {
                 return None;
             }
@@ -100,12 +133,6 @@ pub struct Area {
     h: f64,
 }
 
-impl From<Area> for NSRect {
-    fn from(a: Area) -> Self {
-        NSRect::new(NSPoint::new(a.x, a.y), NSSize::new(a.w.max(1.0), a.h.max(1.0)))
-    }
-}
-
 #[derive(Serialize, Default)]
 pub struct Page {
     url: String,
@@ -115,153 +142,53 @@ pub struct Page {
     forward: bool,
 }
 
-thread_local! {
-    /// Lives on the main thread, like every view.
-    static VIEW: RefCell<Option<Retained<WKWebView>>> = const { RefCell::new(None) };
-}
-
 /// There are no tabs here, so links that ask for one open in place.
 const IN_PLACE: &str = "addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[target]'); if (a) a.target = '_self'; }, true); window.open = url => { if (url) location.href = url; return null; };";
 
-/// Runs on the main thread and brings the answer back. Commands that use it must not be on that thread.
-fn on_main<T: Send + 'static>(app: &AppHandle, run: impl FnOnce(MainThreadMarker) -> T + Send + 'static) -> Result<T, String> {
-    let (tx, rx) = mpsc::channel();
-    app.run_on_main_thread(move || {
-        if let Some(mtm) = MainThreadMarker::new() {
-            let _ = tx.send(run(mtm));
-        }
-    })
-    .map_err(|e| e.to_string())?;
-    rx.recv().map_err(|e| e.to_string())
-}
+const POINT: &str = include_str!("point.js");
+const UNPOINT: &str = "window.__caisPoint?.()";
 
-fn with_view<T: Send + Default + 'static>(app: &AppHandle, run: impl FnOnce(&WKWebView) -> T + Send + 'static) -> Result<T, String> {
-    on_main(app, |_| VIEW.with_borrow(|v| v.as_deref().map(run).unwrap_or_default()))
-}
+const WRONG: &str = "Esse endereço não abre aqui. Use um que comece com http:// ou https://.";
 
-fn request(url: &str) -> Result<Retained<NSURLRequest>, String> {
-    let wrong = || "Esse endereço não abre aqui. Use um que comece com http:// ou https://.".to_string();
-    if !url.starts_with("http://") && !url.starts_with("https://") {
-        return Err(wrong());
+fn check(url: &str) -> Result<(), String> {
+    if url.starts_with("http://") || url.starts_with("https://") {
+        return Ok(());
     }
-    Ok(NSURLRequest::requestWithURL(&*NSURL::URLWithString(&NSString::from_str(url)).ok_or_else(wrong)?))
-}
-
-fn create(mtm: MainThreadMarker, parent: &NSView, area: Area) -> Retained<WKWebView> {
-    unsafe {
-        let config = WKWebViewConfiguration::new(mtm);
-        let script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly(
-            WKUserScript::alloc(mtm),
-            &NSString::from_str(IN_PLACE),
-            WKUserScriptInjectionTime::AtDocumentStart,
-            false,
-        );
-        config.userContentController().addUserScript(&script);
-        let view = WKWebView::initWithFrame_configuration(WKWebView::alloc(mtm), area.into(), &config);
-        // Safari's inspector opens on it, as in any browser used for development
-        view.setInspectable(true);
-        view.setWantsLayer(true);
-        let layer: *mut AnyObject = objc2::msg_send![&view, layer];
-        if !layer.is_null() {
-            let _: () = objc2::msg_send![layer, setCornerRadius: 12.0f64];
-            let _: () = objc2::msg_send![layer, setMasksToBounds: true];
-        }
-        parent.addSubview(&view);
-        view
-    }
+    Err(WRONG.into())
 }
 
 /// Opens an address in the given area of the window, in CSS pixels.
 #[tauri::command(async)]
 pub fn preview_open(app: AppHandle, url: String, area: Area) -> Result<(), String> {
-    request(&url)?;
-    let window = app.get_webview_window("main").ok_or("sem janela")?;
-    let (tx, rx) = mpsc::channel();
-    window
-        .with_webview(move |webview| {
-            let run = || -> Result<(), String> {
-                let mtm = MainThreadMarker::new().ok_or("fora da thread principal")?;
-                // The interface is itself a view with the origin at the top, so its pixels are ours
-                let parent = unsafe { &*(webview.inner() as *const NSView) };
-                VIEW.with_borrow_mut(|slot| {
-                    let view = slot.get_or_insert_with(|| create(mtm, parent, area));
-                    view.setFrame(area.into());
-                    view.setHidden(false);
-                    unsafe { view.loadRequest(&*request(&url)?) };
-                    Ok(())
-                })
-            };
-            let _ = tx.send(run());
-        })
-        .map_err(|e| e.to_string())?;
-    rx.recv().map_err(|e| e.to_string())?
+    check(&url)?;
+    view::open(&app, url, area)
 }
 
 /// Moves it along with the interface. Without an area it hides, since nothing can be drawn over it.
 #[tauri::command(async)]
 pub fn preview_place(app: AppHandle, area: Option<Area>) -> Result<(), String> {
-    with_view(&app, move |view| {
-        if let Some(area) = area {
-            view.setFrame(area.into());
-        }
-        view.setHidden(area.is_none());
-    })
+    view::place(&app, area)
 }
 
 #[tauri::command(async)]
 pub fn preview_go(app: AppHandle, to: String) -> Result<(), String> {
-    with_view(&app, move |view| unsafe {
-        match to.as_str() {
-            "back" => drop(view.goBack()),
-            "forward" => drop(view.goForward()),
-            _ => drop(view.reloadFromOrigin()),
-        }
-    })
+    view::go(&app, to)
 }
 
 #[tauri::command(async)]
 pub fn preview_page(app: AppHandle) -> Result<Page, String> {
-    with_view(&app, |view| unsafe {
-        Page {
-            url: view.URL().and_then(|u| u.absoluteString()).map(|s| s.to_string()).unwrap_or_default(),
-            title: view.title().map(|s| s.to_string()).unwrap_or_default(),
-            loading: view.isLoading(),
-            back: view.canGoBack(),
-            forward: view.canGoForward(),
-        }
-    })
+    view::page(&app)
 }
 
 #[tauri::command(async)]
 pub fn preview_close(app: AppHandle) -> Result<(), String> {
-    on_main(&app, |_| {
-        if let Some(view) = VIEW.take() {
-            view.removeFromSuperview();
-        }
-    })
-}
-
-fn png(image: &NSImage) -> Option<Vec<u8>> {
-    let rep = NSBitmapImageRep::imageRepWithData(&*image.TIFFRepresentation()?)?;
-    let data = unsafe { rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new()) }?;
-    Some(data.to_vec())
+    view::close(&app)
 }
 
 /// Saves what the page is showing. Returns the path of the picture.
 #[tauri::command(async)]
 pub fn preview_capture(app: AppHandle, name: String) -> Result<String, String> {
-    let (tx, rx) = mpsc::channel();
-    let open = with_view(&app, move |view| {
-        let done = block2::RcBlock::new(move |image: *mut NSImage, _: *mut NSError| {
-            let _ = tx.send(unsafe { image.as_ref() }.and_then(png));
-        });
-        unsafe { view.takeSnapshotWithConfiguration_completionHandler(None, &done) };
-        true
-    })?;
-    if !open {
-        return Err("A prévia não está aberta.".into());
-    }
-    let bytes = rx.recv_timeout(Duration::from_secs(10)).ok().flatten().ok_or("Não foi possível capturar a página.")?;
+    let bytes = view::capture(&app)?;
     crate::chat::save_attachment(&app, &name, &bytes)
 }
 
@@ -269,43 +196,13 @@ pub fn preview_capture(app: AppHandle, name: String) -> Result<String, String> {
 /// It is all the page's own word: only ever text for the agent to read.
 #[tauri::command]
 pub async fn preview_point(app: AppHandle, color: String) -> Result<Option<String>, String> {
-    let (tx, mut rx) = tauri::async_runtime::channel(1);
-    let open = on_main(&app, move |mtm| {
-        VIEW.with_borrow(|slot| {
-            let Some(view) = slot.as_deref() else { return false };
-            let done = block2::RcBlock::new(move |answer: *mut AnyObject, _: *mut NSError| {
-                let text = unsafe { answer.as_ref() }.and_then(|a| a.downcast_ref::<NSString>()).map(|s| s.to_string());
-                let _ = tx.try_send(text);
-            });
-            let color = NSString::from_str(&color);
-            let arguments = NSDictionary::<NSString, AnyObject>::from_slices(&[&*NSString::from_str("color")], &[&**color]);
-            unsafe {
-                // The frameworks leave their notes about each element where only the page's own scripts see them
-                view.callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler(&NSString::from_str(include_str!("point.js")), Some(&arguments), None, &WKContentWorld::pageWorld(mtm), Some(&done));
-            }
-            true
-        })
-    })?;
-    if !open {
-        return Err("A prévia não está aberta.".into());
-    }
-    // Nothing comes when the page goes away in the middle
-    let found = rx.recv().await.flatten();
-    if found.is_some() {
-        // The click left the keyboard with the page, and now comes the writing
-        with_view(&app, |view| {
-            if let (Some(window), Some(ours)) = (view.window(), unsafe { view.superview() }) {
-                window.makeFirstResponder(Some(&ours));
-            }
-        })?;
-    }
-    Ok(found)
+    view::point(&app, color).await
 }
 
 /// Takes the mark off the page, and gives up pointing if it was still going on.
 #[tauri::command(async)]
 pub fn preview_unpoint(app: AppHandle) -> Result<(), String> {
-    with_view(&app, |view| unsafe { view.evaluateJavaScript_completionHandler(&NSString::from_str("window.__caisPoint?.()"), None) })
+    view::unpoint(&app)
 }
 
 #[cfg(test)]
@@ -313,6 +210,14 @@ mod tests {
     use super::*;
     use std::net::TcpListener;
 
+    #[cfg(windows)]
+    #[test]
+    fn reads_what_is_listening() {
+        let output = "  Proto  Endereço local  Endereço externo  Estado  PID\r\n  TCP    0.0.0.0:3000    0.0.0.0:0    LISTENING    10\r\n  TCP    [::1]:5432    [::]:0    LISTENING    22\r\n  TCP    127.0.0.1:50000    127.0.0.1:3000    ESTABLISHED    30\r\n  UDP    0.0.0.0:123    *:*    40\r\n";
+        assert_eq!(parse_listening(output), [(10, 3000), (22, 5432)]);
+    }
+
+    #[cfg(unix)]
     #[test]
     fn reads_what_is_listening() {
         let output = "p10\nf12\nn*:3000\nf13\nn[::1]:3000\np22\nn127.0.0.1:5432\n";

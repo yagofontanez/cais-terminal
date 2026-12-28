@@ -5,15 +5,15 @@ use crate::{
     claude,
     opencode::{Event, Requests},
     pty::Info,
+    system::{self, Tree},
 };
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
     fs::{self, File},
     io::{BufRead, BufReader, Read, Write},
-    os::unix::process::CommandExt,
     path::Path,
-    process::{Child, Command, Stdio},
+    process::{Child, Stdio},
     sync::{
         mpsc::{self, Sender},
         Arc, Mutex,
@@ -111,6 +111,7 @@ impl Progress {
 
 struct Chat {
     child: Child,
+    tree: Tree,
     input: Sender<String>,
     progress: Arc<Mutex<Progress>>,
     project: String,
@@ -121,16 +122,16 @@ impl Chat {
         if !matches!(self.child.try_wait(), Ok(None)) {
             return;
         }
-        // It leads its own group, so the tools it started go with it
-        let group = self.child.id() as i32;
-        unsafe { libc::killpg(group, libc::SIGTERM) };
+        // Closes the input, which is how the agents know there is nothing else to do
+        self.input = mpsc::channel().0;
+        self.tree.ask_to_stop();
         for _ in 0..40 {
             if !matches!(self.child.try_wait(), Ok(None)) {
                 return;
             }
             thread::sleep(Duration::from_millis(50));
         }
-        unsafe { libc::killpg(group, libc::SIGKILL) };
+        self.tree.stop();
         let _ = self.child.wait();
     }
 }
@@ -180,35 +181,25 @@ pub fn chat_open(chats: State<'_, Chats>, req: OpenRequest, output: Channel<Stri
     if !Path::new(&req.cwd).is_dir() {
         return Err(format!("A pasta {} não existe mais.", req.cwd));
     }
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
     let session = req.session.unwrap_or_default();
-    let run = if req.opencode {
-        "exec opencode acp".to_string()
+    let mut cmd = if req.opencode {
+        system::agent("opencode", &["acp"])
     } else {
         let flag = if claude::can_resume(&req.cwd, &session) { "--resume" } else { "--session-id" };
-        format!(
-            "exec claude -p --input-format stream-json --output-format stream-json --verbose \
-             --include-partial-messages --permission-prompt-tool stdio {flag} \"$CAIS_SESSION\""
+        system::agent(
+            "claude",
+            &[
+                "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+                "--include-partial-messages", "--permission-prompt-tool", "stdio", flag, &session,
+            ],
         )
     };
-    let mut cmd = Command::new(shell);
-    // A login shell, because apps opened from the Finder don't get the user's PATH
-    cmd.args(["-i", "-l", "-c", &run])
-    .current_dir(&req.cwd)
-    .env("CAIS_SESSION", &session)
-    .stdin(Stdio::piped())
-    .stdout(Stdio::piped())
-    .stderr(Stdio::piped());
+    cmd.current_dir(&req.cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     for key in claude::LEAKED_ENV {
         cmd.env_remove(key);
     }
-    unsafe {
-        cmd.pre_exec(|| {
-            libc::setsid();
-            Ok(())
-        });
-    }
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    let tree = Tree::of(&child);
     let mut stdin = child.stdin.take().ok_or("sem entrada")?;
     let stdout = child.stdout.take().ok_or("sem saída")?;
     let stderr = child.stderr.take().ok_or("sem saída")?;
@@ -251,7 +242,7 @@ pub fn chat_open(chats: State<'_, Chats>, req: OpenRequest, output: Channel<Stri
         let _ = output.send(serde_json::json!({ "type": "exit", "error": error }).to_string());
     });
 
-    let chat = Chat { child, input, progress, project: req.project };
+    let chat = Chat { child, tree, input, progress, project: req.project };
     let old = chats.0.lock().unwrap().insert(req.id, chat);
     if let Some(mut old) = old {
         old.close();
@@ -330,7 +321,7 @@ pub fn attachment_read(path: String) -> Result<Response, String> {
 }
 
 fn safe_name(name: &str) -> String {
-    let name: String = name.chars().map(|c| if c == '/' || c == '"' || c.is_control() { '-' } else { c }).collect();
+    let name: String = name.chars().map(|c| if matches!(c, '/' | '\\' | '"' | ':' | '*' | '?' | '<' | '>' | '|') || c.is_control() { '-' } else { c }).collect();
     let name = name.trim_start_matches('.').trim();
     if name.is_empty() { "anexo".into() } else { name.chars().take(120).collect() }
 }

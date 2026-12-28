@@ -4,10 +4,10 @@
 use crate::{
     claude,
     git::{between, change, command, finish, full, look, run, File},
+    system,
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    ffi::CString,
     fs,
     path::{Path, PathBuf},
 };
@@ -22,8 +22,7 @@ pub struct Work {
 }
 
 fn home() -> PathBuf {
-    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-    home.join(".cais").join("worktrees")
+    system::home().join(".cais").join("worktrees")
 }
 
 /// "Arrume o login, por favor" becomes "arrume-o-login-por-favor".
@@ -66,14 +65,24 @@ fn inside(path: &str) -> Result<String, String> {
 }
 
 fn join(root: &str, prefix: &str) -> String {
-    if prefix.is_empty() { root.into() } else { format!("{root}/{prefix}") }
+    system::native(if prefix.is_empty() { root.into() } else { format!("{root}/{prefix}") })
 }
 
+#[cfg(unix)]
 fn copy_tree(from: &Path, to: &Path) {
-    let raw = |p: &Path| CString::new(p.to_string_lossy().as_bytes());
+    let raw = |p: &Path| std::ffi::CString::new(p.to_string_lossy().as_bytes());
     if let (Ok(from), Ok(to)) = (raw(from), raw(to)) {
         // Shares the blocks on disk, so even a big folder is quick and takes no space
         unsafe { libc::clonefile(from.as_ptr(), to.as_ptr(), 0) };
+    }
+}
+
+/// Only files. The folder of dependencies is left for the project's own install: with pnpm it is made
+/// of links to the original, and an install in the copy would change the project's.
+#[cfg(windows)]
+fn copy_tree(from: &Path, to: &Path) {
+    if from.is_file() {
+        let _ = fs::copy(from, to);
     }
 }
 
@@ -106,7 +115,7 @@ fn create(base: &Path, path: &str, name: &str) -> Result<Work, String> {
     let prefix = inside(path)?;
     let folder = base.join(slug(&Path::new(&root).file_name().unwrap_or_default().to_string_lossy()));
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    let folder = folder.canonicalize().map_err(|e| e.to_string())?;
+    let folder = system::real(folder).map_err(|e| e.to_string())?;
     let name = slug(name);
     let taken = |n: &str| folder.join(n).exists() || look(&root, &["rev-parse", "--verify", "-q", &format!("refs/heads/{PREFIX}{n}")]).is_ok();
     let name = (1..).map(|i| if i == 1 { name.clone() } else { format!("{name}-{i}") }).find(|n| !taken(n)).unwrap();
@@ -155,7 +164,7 @@ pub struct Left {
 fn list(base: &Path, path: &str) -> Result<Vec<Left>, String> {
     let root = top(path)?;
     let prefix = inside(path)?;
-    let base = base.canonicalize().unwrap_or_else(|_| base.into());
+    let base = system::real(base).unwrap_or_else(|_| base.into());
     let mine = head(&root)?;
     let all = look(&root, &["worktree", "list", "--porcelain", "-z"])?;
     Ok(all
@@ -338,6 +347,7 @@ mod tests {
         assert_eq!(work.branch, "cais/muda-o-a");
         let copy = Path::new(&work.path);
         assert_eq!(fs::read_to_string(copy.join("a")).unwrap(), "1\n2\n3\n");
+        #[cfg(unix)]
         assert_eq!(fs::read_to_string(copy.join("node_modules/x/i.js")).unwrap(), "x");
         assert_eq!(fs::read_to_string(copy.join(".env")).unwrap(), "KEY=1");
         assert_eq!(create(&base, &repo.root(), "muda o a").unwrap().branch, "cais/muda-o-a-2");
@@ -412,7 +422,7 @@ mod tests {
         // A project can be a folder of a bigger repository
         let sub = format!("{}/sub", repo.root());
         let work = create(&base, &sub, "y").unwrap();
-        assert!(work.path.ends_with("/y/sub") && Path::new(&work.path).join("c").exists());
+        assert!(Path::new(&work.path).ends_with("y/sub") && Path::new(&work.path).join("c").exists());
         assert_eq!(list(&base, &sub).unwrap()[0].work, work);
         // The folder is gone, the branch is not
         fs::remove_dir_all(&base).unwrap();

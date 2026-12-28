@@ -8,6 +8,7 @@ import { play, setVolume, SOUNDS, stop, useSound } from "./sounds";
 import { usePulseProblem } from "./pulse";
 import { SkyContext } from "./sky";
 import { actions, type City, useStore } from "./store";
+import { mac } from "./platform";
 
 const PRIVACY = "x-apple.systempreferences:com.apple.preference.security?Privacy_";
 
@@ -50,7 +51,7 @@ function Sounds() {
           }}
         />
       </label>
-      <p className="hint">Quando você dá play no Spotify, ele abaixa sozinho.</p>
+      {mac && <p className="hint">Quando você dá play no Spotify, ele abaixa sozinho.</p>}
     </section>
   );
 }
@@ -143,7 +144,7 @@ function RadioSwitch() {
     <section>
       <h2>Rádio dos agentes</h2>
       <Switch on={!!radio} change={(radio) => actions.setAmbient({ radio })} label="Avisar em voz alta">
-        A música abaixa e uma voz diz quem terminou ou espera você. Segure ⌥ direita para responder, em qualquer app.
+        {mac ? "A música abaixa e uma voz diz quem terminou ou espera você. Segure ⌥ direita para responder, em qualquer app." : "Uma voz diz quem terminou ou espera você."}
       </Switch>
       <p className="hint" role="status">{air?.is === "failed" ? air.text : "Fica quieto enquanto o microfone está em uso, como numa chamada."} <button onClick={tryRadio}>{air && air.is !== "failed" ? "Parar" : "Ouvir a voz"}</button></p>
     </section>
@@ -158,16 +159,16 @@ export function AmbientContent() {
       <RadioSwitch />
       <section>
         <h2>Céu</h2>
-        <Switch on={ambient.moon} change={(moon) => actions.setAmbient({ moon })} label="Lua na fase de hoje">Calculada no próprio Mac.</Switch>
+        <Switch on={ambient.moon} change={(moon) => actions.setAmbient({ moon })} label="Lua na fase de hoje">Calculada no próprio computador.</Switch>
         <CityField />
         <p className="hint">{ambient.city ? "Clima do Open-Meteo.com." : "O clima vem do Open-Meteo.com, que recebe o que você buscar aqui e a cidade escolhida."}</p>
       </section>
-      <section>
+      {mac && <section>
         <h2>Música e agenda</h2>
         <Switch on={!!ambient.lyrics} change={(lyrics) => actions.setAmbient({ lyrics })} label="Letra na tela inicial">O nome da música que está tocando é enviado ao lrclib.net.</Switch>
         <Pulse />
         <Calendar />
-      </section>
+      </section>}
     </>
   );
 }

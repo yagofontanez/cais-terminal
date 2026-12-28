@@ -65,6 +65,13 @@ fn parse(output: &str) -> Playback {
     }
 }
 
+/// The player is driven by AppleScript, so there is none outside macOS.
+#[cfg(not(target_os = "macos"))]
+fn script(_: &str) -> Result<String, &'static str> {
+    Err("not-installed")
+}
+
+#[cfg(target_os = "macos")]
 fn script(source: &str) -> Result<String, &'static str> {
     let out = Command::new("/usr/bin/osascript")
         .args(["-e", source])
@@ -153,7 +160,7 @@ pub fn spotify_play(uri: String, context: Option<String>) -> Result<(), String> 
 /// Shows the results in Spotify, which does not let other apps search without a login.
 #[tauri::command(async)]
 pub fn spotify_search(text: String) -> Result<(), String> {
-    let text: String = text.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+    let text: String = crate::web::encode(&text);
     Command::new("/usr/bin/open").args(["-b", APP, &format!("spotify:search:{text}")]).status().map(|_| ()).map_err(|e| e.to_string())
 }
 

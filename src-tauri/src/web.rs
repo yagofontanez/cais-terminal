@@ -1,5 +1,6 @@
 //! The free services Cais asks for things: LRCLIB for lyrics and Open-Meteo for the weather, only after the user
 //! turned them on, and Spotify's public pages for the links the user adds. None takes a login or a key.
+use crate::system;
 use serde::Serialize;
 use serde_json::Value;
 use std::{
@@ -13,12 +14,17 @@ fn get(url: &str, query: &[(&str, &str)]) -> Result<Option<Value>, String> {
     page(url, query)?.map(|body| serde_json::from_str(&body).map_err(|e| e.to_string())).transpose()
 }
 
+/// For a value inside an address.
+pub fn encode(text: &str) -> String {
+    text.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
 pub fn page(url: &str, query: &[(&str, &str)]) -> Result<Option<String>, String> {
-    let mut cmd = Command::new("/usr/bin/curl");
-    cmd.args(["-sS", "--proto", "=https", "-m", "10", "-A", "Cais", "-w", "\n%{http_code}", "-G"]);
-    for (key, value) in query {
-        cmd.arg("--data-urlencode").arg(format!("{key}={value}"));
-    }
+    let mut cmd = Command::new(if cfg!(windows) { "curl.exe" } else { "/usr/bin/curl" });
+    system::detach(&mut cmd);
+    cmd.args(["-sS", "--proto", "=https", "-m", "10", "-A", "Cais", "-w", "\n%{http_code}"]);
+    let query: Vec<String> = query.iter().map(|(key, value)| format!("{key}={}", encode(value))).collect();
+    let url = if query.is_empty() { url.into() } else { format!("{url}?{}", query.join("&")) };
     let output = cmd.arg(url).output().map_err(|e| e.to_string())?;
     if !output.status.success() {
         return Err("Sem conexão com a internet.".into());
