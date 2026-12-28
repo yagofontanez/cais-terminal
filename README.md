@@ -21,7 +21,8 @@ A macOS terminal for working on many projects in one window, with Claude Code an
 - See what each conversation and project cost
 - Type `/` for the agent's commands, skills and plugins
 - Eight themes, light and dark, and a color for each project
-- Spotify player that works with free accounts, with the lyrics passing over the eclipse
+- Spotify player that works with free accounts: your playlists, their songs, shuffle, repeat, seek and volume
+- Lyrics passing over the eclipse
 - The eclipse can pulse to the beat of what Spotify is playing
 - Rain, café or noise in the background, quieter while music plays
 - The Moon in today's phase, and your city's weather in the sky
@@ -61,6 +62,7 @@ that swaps it in and reopens. If you move the repository, install by hand once.
 | ⌘U | Usage and cost |
 | ⌘↵ | Send now instead of queuing, while the agent works |
 | Hold right ⌥ | Dictate the message; Esc cancels |
+| ⌘L | Music: playlists, songs and volume |
 | ⌘T | New terminal |
 | ⌘D, ⇧⌘D | Split right, down |
 | ⌥⌘ arrows | Move between splits |
@@ -127,7 +129,8 @@ Costs come from the agents' own counts, at the API's list prices. With a subscri
 Projects and tabs are saved in `~/Library/Application Support/dev.cais.terminal/state.json`.
 
 The player controls the Spotify app through AppleScript, with no login or API key. macOS asks for the Automation
-permission the first time.
+permission the first time. Spotify does not list your playlists without a login, so you paste their links once: name, cover
+and up to 100 songs come from the public page of each link. Private playlists get a name from you.
 
 Dictation uses the speech recognition built into macOS, in Brazilian Portuguese and only on your Mac: no audio is sent
 anywhere. macOS asks for the Microphone and Speech Recognition permissions the first time.
@@ -153,7 +156,8 @@ calculated. Lyrics and weather use the internet, only once you turn them on: lyr
 | `src-tauri/src/preview.rs`, `src/PreviewPanel.tsx` | Site preview |
 | `src-tauri/src/tray.rs`, `src/tray.ts` | Menu bar |
 | `src-tauri/src/usage.rs`, `src/UsageDialog.tsx` | Usage and cost |
-| `src-tauri/src/spotify.rs`, `update.rs` | Spotify, in-app update |
+| `src-tauri/src/spotify.rs`, `src/useSpotify.ts`, `src/MusicDialog.tsx` | Spotify and the music window |
+| `src-tauri/src/update.rs` | In-app update |
 | `src-tauri/src/voice.rs`, `src/voice.ts`, `src/Dictation.tsx` | Dictation |
 | `src-tauri/src/music.rs`, `src/pulse.ts` | The beat of the music, for the eclipse |
 | `src-tauri/src/agenda.rs`, `src/agenda.ts` | Next meeting |

@@ -37,6 +37,7 @@ Depois do build, arraste o `Cais.app` para Aplicativos.
 | ⌘U | Uso e custo |
 | ⌘↵ | Enviar agora, sem esperar na fila, enquanto o agente trabalha |
 | Segurar ⌥ direita | Ditar a mensagem; Esc cancela |
+| ⌘L | Música: playlists, faixas e volume |
 | ⌘T | Novo terminal |
 | ⌘D, ⇧⌘D | Dividir para a direita, para baixo |
 | ⌥⌘ setas | Mudar de divisão |
@@ -137,6 +138,11 @@ Ele troca o app e reabre (`src-tauri/src/update.rs`). Se a pasta do projeto muda
 O player controla o app do Spotify no Mac por AppleScript: funciona na conta grátis, sem login nem chave.
 Na primeira vez o macOS pede permissão de Automação.
 
+`⌘L`, ou um clique na capa, abre a janela de música: aleatório, repetir, volume e posição na faixa. Cole o link de uma playlist,
+álbum, artista ou música para guardar; clique na capa para tocar e no nome para ver as faixas. As guardadas também aparecem no `⌘P`.
+O Spotify não lista suas playlists sem login, por isso o link. Nome, capa e até 100 faixas vêm da página pública dele; para uma
+playlist privada, você escolhe o nome. Uma busca digitada ali abre os resultados no Spotify.
+
 ## Ambiente
 
 O botão de nuvem na lateral reúne o que cria o clima:
@@ -191,7 +197,7 @@ sai do disco quando terminam.
 - `src-tauri/src/preview.rs` e `src/PreviewPanel.tsx`: prévia do site
 - `src-tauri/src/tray.rs` e `src/tray.ts`: barra de menus
 - `src-tauri/src/usage.rs` e `src/UsageDialog.tsx`: uso e custo
-- `src-tauri/src/spotify.rs`: Spotify
+- `src-tauri/src/spotify.rs`, `src/useSpotify.ts` e `src/MusicDialog.tsx`: Spotify e janela de música
 - `src/eclipse.ts`, `src/theme.ts` e `src/styles.css`: visual
 - `src-tauri/icon.py`: desenha o ícone
 
