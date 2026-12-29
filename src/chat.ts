@@ -142,6 +142,11 @@ export const settle = (items: Item[]): Item[] =>
 export type ChatContext = { root: string; /** The project's own folder. A copy of it is trusted when it is. */ home: string; project: string; session?: string; titled: boolean; trusted: boolean; first?: Draft; /** Model to start new conversations with. */ model?: string };
 export type Events = { title: (title: string | null) => void; terminal: (command: string) => void; history: () => void; model: (model: string) => void };
 
+/** How an answer ended when nothing else is going to be answered. `until` is when the plan's limit resets, in milliseconds. */
+export type End = { how: "done" | "budget" | "stopped" | "limit" | "error"; text?: string; until?: number };
+/** Work given to a conversation by the mission list, with nobody watching. */
+export type Job = { /** In dollars, for this run only. */ budget: number; mode: Mode; ended: (end: End) => void };
+
 const storage = globalThis.localStorage as Storage | undefined;
 const queueKey = (id: string) => `queue:${id}`;
 /** For a conversation that is gone for good. */
@@ -168,9 +173,15 @@ export abstract class Chat {
   /** Why the agent is not running, if it is not. */
   ended: string | null = null;
   version = 0;
+  job: Job | null = null;
 
   protected ready = false;
   protected waiting: Draft[] = [];
+  private later: (() => void)[] = [];
+  /** Which process is being listened to. What an older one still says is ignored. */
+  private run = 0;
+  /** Set while the process was let go because nothing was happening. */
+  private asleep: Promise<unknown> | null = null;
   protected disposed = false;
   protected titled: boolean;
   session?: string;
@@ -230,9 +241,53 @@ export abstract class Chat {
     if (this.since === null && rest.length) this.paused = true;
   }
   /** An answer ended. After a stop or an error, the next message may not make sense anymore. */
-  protected finish(well: boolean) {
-    if (!well && this.queue.length) this.paused = true;
+  protected finish(end: End) {
+    if (end.how !== "done" && this.queue.length) this.paused = true;
     this.advance();
+    if (this.since !== null) return;
+    const { job } = this;
+    this.job = null;
+    job?.ended(end);
+  }
+
+  /** Lets the process go. The conversation stays, and the next message brings it back. */
+  rest() {
+    if (this.asleep) return this.asleep;
+    if (this.since !== null || this.disposed) return Promise.resolve();
+    this.run++;
+    this.ready = false;
+    this.ended = null;
+    this.loading = false;
+    this.asleep = invoke("chat_kill", { id: this.id }).catch(() => {});
+    this.changed();
+    return this.asleep;
+  }
+  private wake() {
+    const { asleep } = this;
+    if (!asleep) return;
+    this.asleep = null;
+    void asleep.then(() => this.start(false));
+  }
+  /** Stops the answer even when the process did not get to start. */
+  halt() {
+    if (this.since === null) return;
+    if (this.ready) return this.interrupt();
+    this.waiting = [];
+    this.since = null;
+    this.finish({ how: "stopped" });
+    void this.rest();
+  }
+  /** For what only a running process can do. */
+  protected whenReady(act: () => void) {
+    if (this.ready) return act();
+    this.later.push(act);
+    this.wake();
+  }
+  /** The process took the greeting, so it can take the rest. */
+  protected opened() {
+    this.ready = true;
+    for (const act of this.later.splice(0)) act();
+    for (const draft of this.waiting.splice(0)) this.deliver(draft);
   }
 
   subscribe = (listener: () => void) => {
@@ -264,29 +319,32 @@ export abstract class Chat {
   abstract deny(ask: Ask, message?: string): void;
 
   protected async start(history: boolean) {
+    const run = ++this.run;
+    const gone = () => this.disposed || run !== this.run;
+    this.asleep = null;
     this.ended = null;
     this.ready = false;
     const cwd = this.context.root;
     const output = new Channel<string>();
     output.onmessage = (line) => {
-      if (this.disposed) return;
+      if (gone()) return;
       const m = JSON.parse(line);
       if (m.type === "exit") this.stop(m.error || `O ${AGENTS[this.agent]} foi encerrado.`);
       else this.receive(m);
     };
     try {
       if (history) await this.recall();
-      if (this.disposed) return;
+      if (gone()) return;
       this.untrusted = !this.context.trusted && !(await invoke<boolean>("claude_trusts", { cwd: this.context.home }));
       if (this.untrusted) this.loading = false;
-      if (this.disposed || this.untrusted) return this.changed();
+      if (gone() || this.untrusted) return this.changed();
       const { project } = this.context;
-      await invoke("chat_open", { req: { id: this.id, cwd, project, opencode: this.agent === "opencode", session: this.session ?? null }, output });
-      if (this.disposed) return void invoke("chat_kill", { id: this.id });
+      await invoke("chat_open", { req: { id: this.id, cwd, project, opencode: this.agent === "opencode", session: this.session ?? null, budget: this.job?.budget ?? null }, output });
+      if (gone()) return void invoke("chat_kill", { id: this.id });
       this.hello(history || !this.started);
       this.started = true;
     } catch (error) {
-      this.stop(String(error));
+      if (!gone()) this.stop(String(error));
     }
   }
   /** False until the agent ran once; before that, its history was not read either. */
@@ -305,7 +363,7 @@ export abstract class Chat {
     this.since = null;
     this.asks = [];
     this.items = settle(this.items);
-    this.finish(false);
+    this.finish({ how: "error", text: this.ended });
     this.changed();
   }
 
@@ -322,7 +380,8 @@ export abstract class Chat {
     if (this.ready) this.deliver({ ...draft, text });
     else {
       this.waiting.push({ ...draft, text });
-      if (this.ended !== null) void this.start(false);
+      if (this.asleep) this.wake();
+      else if (this.ended !== null) void this.start(false);
     }
     this.changed();
   }
@@ -350,8 +409,13 @@ const CLAUDE_MODES: ModeOption[] = [
   ["auto", "Automático", "O Claude decide quando precisa perguntar"],
 ];
 
+/** Said by Claude Code when the plan has nothing left for now. */
+const LIMIT = /(hit|reached) your .*limit|usage limit reached/i;
+
 export class ClaudeChat extends Chat {
   readonly agent = "claude";
+  /** When the plan's limit resets, once it stopped an answer. */
+  private blocked: number | undefined;
 
   get modes() {
     const current = this.models.find((m) => m.resolvedModel === this.model && m.value !== "default") ?? this.models.find((m) => m.value === this.model);
@@ -383,12 +447,16 @@ export class ClaudeChat extends Chat {
   }
 
   protected receive(m: any) {
-    let ended: boolean | null = null;
+    let ended: End | null = null;
     this.measure(m);
     if (m.type === "control_response") {
       const { request_id: id, subtype, response, error } = m.response;
       if (subtype === "error") {
-        if (!id.startsWith("generate_session_title")) this.items = [...this.items, { kind: "notice", id: next(), text: String(error), error: true }];
+        // Not every model decides by itself what to ask, and nobody is there to choose another way
+        if (this.job && id.startsWith("set_permission_mode") && this.job.mode === "auto") {
+          this.job.mode = "acceptEdits";
+          this.setMode("acceptEdits");
+        } else if (!id.startsWith("generate_session_title")) this.items = [...this.items, { kind: "notice", id: next(), text: String(error), error: true }];
       } else if (id.startsWith("initialize")) {
         this.models = response.models ?? [];
         this.mode = response.current_permission_mode ?? this.mode;
@@ -396,8 +464,8 @@ export class ClaudeChat extends Chat {
           .filter((c: any) => c.name && !c.name.startsWith("__"))
           .map((c: any) => ({ name: c.name, description: c.description ?? "", hint: c.argumentHint ?? "" }));
         this.model ||= this.models[0]?.resolvedModel ?? "";
-        this.ready = true;
-        for (const draft of this.waiting.splice(0)) this.deliver(draft);
+        if (this.job) this.control("set_permission_mode", { mode: this.job.mode });
+        this.opened();
       } else if (id.startsWith("set_model")) this.model = response?.model ?? this.model;
       else if (id.startsWith("set_permission_mode")) this.mode = response?.mode ?? this.mode;
       else if (id.startsWith("generate_session_title") && response?.title) this.events.title(response.title);
@@ -405,6 +473,9 @@ export class ClaudeChat extends Chat {
       if (m.request.subtype !== "can_use_tool") return;
       const { tool_name: tool, input, description, permission_suggestions: suggestions = [] } = m.request;
       this.asks = [...this.asks, { id: m.request_id, tool, input, description, suggestions }];
+    } else if (m.type === "rate_limit_event") {
+      const { status, resetsAt } = m.rate_limit_info ?? {};
+      this.blocked = status === "rejected" ? (resetsAt ?? 0) * 1000 : undefined;
     } else if (m.type === "control_cancel_request") {
       this.asks = this.asks.filter((a) => a.id !== m.request_id);
     } else if (m.type === "conversation_reset") {
@@ -424,10 +495,15 @@ export class ClaudeChat extends Chat {
       this.asks = [];
       // Messages written meanwhile are answered next
       this.since = m.queued_turn_count ? Date.now() : null;
-      if (this.since === null) ended = !m.is_error;
       this.usage = { ...this.usage, cost: m.total_cost_usd ?? this.usage.cost, models: m.modelUsage ?? this.usage.models, size: m.modelUsage?.[this.model]?.contextWindow ?? this.usage.size };
       const failed = m.is_error && m.terminal_reason !== "aborted_streaming" && m.terminal_reason !== "aborted_tools";
       const why = typeof m.result === "string" ? m.result : (m.errors ?? []).join("\n");
+      if (this.since === null)
+        ended = !m.is_error ? { how: "done" }
+          : !failed ? { how: "stopped" }
+          : m.terminal_reason === "budget_exhausted" ? { how: "budget" }
+          : this.blocked !== undefined || LIMIT.test(why) ? { how: "limit", text: why, until: this.blocked || undefined }
+          : { how: "error", text: why };
       const last = this.items.at(-1);
       if (failed && why && !(last && "text" in last && last.text === why) && !(last?.kind === "notice")) this.items = [...this.items, { kind: "notice", id: next(), text: why, error: true }];
     } else if (m.isReplay && m.local_command_run?.command === "model") {
@@ -456,10 +532,10 @@ export class ClaudeChat extends Chat {
     if (this.since !== null && this.ready) this.control("interrupt");
   }
   setModel(model: string) {
-    this.control("set_model", { model });
+    this.whenReady(() => this.control("set_model", { model }));
   }
   setMode(mode: Mode) {
-    this.control("set_permission_mode", { mode });
+    this.whenReady(() => this.control("set_permission_mode", { mode }));
   }
   allow(ask: Ask, input = ask.input, updatedPermissions?: any[]) {
     this.answer(ask, { behavior: "allow", updatedInput: input, ...(updatedPermissions ? { updatedPermissions } : {}) });

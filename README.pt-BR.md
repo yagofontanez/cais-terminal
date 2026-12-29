@@ -48,6 +48,8 @@ No Windows, ⌘ com uma letra é Ctrl+Shift, e com o resto é Ctrl. Dividir para
 | ⌘J | Ir para a conversa que precisa de você |
 | ⌘G | Revisar mudanças e fazer commit |
 | ⌘E | Prévia do site |
+| ⌘I | Missões |
+| ⌘R, ou pinça na tela inicial | Galáxia; Esc volta |
 | ⌘U | Uso e custo |
 | ⌘↵ | Enviar agora, sem esperar na fila, enquanto o agente trabalha |
 | Segurar ⌥ direita | Ditar a mensagem ou responder ao rádio; Esc cancela |
@@ -122,6 +124,18 @@ branch em que o projeto está, ou descarta tudo. Se os dois lados mudaram as mes
 nunca no projeto. Fechar uma cópia que ainda tem trabalho a deixa guardada na tela inicial. A conversa do Claude continua no
 projeto depois que a cópia some; a do opencode, não.
 
+## Missões
+
+`⌘I` abre a lista. Escreva uma tarefa, ou cole uma lista para criar várias, escolha o limite de custo e quantos agentes trabalham
+ao mesmo tempo, e clique em Começar. Cada missão roda numa cópia separada: nada é juntado ao projeto antes de você revisar.
+
+- O limite é dividido entre as missões e contado a preço de tabela da API. O último passo pode passar um pouco dele. Quem gasta a
+  sua parte volta para a lista e continua se sobrar.
+- Em **Automático**, o Claude decide quais comandos são seguros; em **Só edições**, ele só edita arquivos e espera você no resto.
+  O opencode segue as permissões da configuração dele.
+- Se o limite do seu plano acabar, as missões esperam ele voltar. Se faltarem mais de 12 horas, elas param.
+- O computador fica acordado enquanto os agentes trabalham, mas com a tampa fechada ele dorme. Fechar o Cais para as missões.
+
 ## Vercel
 
 Em projetos ligados com `vercel link`, o topo mostra o último deploy. Clique para ver os outros e mandar o log de um que falhou
@@ -140,6 +154,11 @@ quando dá para descobrir, o arquivo: o Cais lê o que React, Vue, Svelte e Astr
 Na tela inicial, cada conversa aberta corre pelo anel do planeta, ou em volta dele, na cor do projeto: brilha enquanto trabalha, pulsa quando espera você e vira
 estrela cadente quando termina. As conversas do histórico, até 150 de cada agente, são estrelas fixas, e cada projeto forma a sua
 constelação. Clique num corpo ou numa estrela para abrir a conversa.
+
+## Galáxia
+
+`⌘R`, ou o gesto de pinça na tela inicial, afasta a câmera: cada projeto é um planeta, maior conforme os tokens já usados nele.
+Clique em um para voar até ele; Esc volta para onde você estava.
 
 ## Rádio dos agentes
 
@@ -221,6 +240,7 @@ sai do disco quando terminam.
 - `src/store.ts`: estado e ações; `src/layout.ts`: divisões; `src/term.ts`: xterm
 - `src-tauri/src/git.rs` e `src/ReviewPanel.tsx`: revisão, commit e push
 - `src-tauri/src/work.rs`: cópias do projeto
+- `src/missions.ts`, `src/MissionsDialog.tsx` e `src-tauri/src/awake.rs`: missões e computador acordado
 - `src-tauri/src/vercel.rs`, `src/deploys.ts` e `src/DeploysDialog.tsx`: Vercel
 - `src-tauri/src/voice.rs`, `src/voice.ts` e `src/Dictation.tsx`: ditado
 - `src-tauri/src/music.rs` e `src/pulse.ts`: batida da música para o eclipse
@@ -230,6 +250,7 @@ sai do disco quando terminam.
 - `src-tauri/src/preview.rs` e `src/PreviewPanel.tsx`: prévia do site
 - `src-tauri/src/point.js` e `src/point.ts`: apontar um elemento do site
 - `src/stars.ts` e `src/Heavens.tsx`: conversas em órbita e constelações
+- `src/galaxy.ts` e `src/GalaxyView.tsx`: galáxia
 - `src-tauri/src/radio.rs`, `src/onair.ts`, `src/spoken.ts` e `src/RadioBar.tsx`: rádio dos agentes
 - `src-tauri/src/tray.rs` e `src/tray.ts`: barra de menus
 - `src-tauri/src/usage.rs` e `src/UsageDialog.tsx`: uso e custo

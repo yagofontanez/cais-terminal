@@ -36,7 +36,25 @@ export type Ambient = {
 };
 /** A playlist, album, artist or song of Spotify kept in Cais. */
 export type Music = { uri: string; name: string; by: string; artwork: string };
+/** A task agents take from the list by themselves. Each one runs in a copy of its project. */
+export type Mission = {
+  id: string; project: string; text: string; agent?: Pane["agent"];
+  state: "queued" | "working" | "done" | "failed";
+  /** Where it runs, once it began. */
+  pane?: string; session?: string; work?: Work;
+  /** The agent was told about it, so from now on it continues. */
+  begun?: boolean;
+  /** In dollars, all runs together. */
+  cost: number;
+  /** Why it stopped or failed. */
+  why?: string;
+};
+/** How much a project was used, all conversations together. `modified` is when the last one was touched. */
+export type Total = { cost: number; tokens: number; conversations: number; modified: number };
+export type MissionPlan = { /** In dollars, for the whole run. */ limit: number; atOnce: number; mode: "auto" | "acceptEdits" };
+export type MissionRun = MissionPlan & { spent: number; done: number; failed: number; /** Waiting for the plan's limit to reset, in milliseconds. */ until?: number };
 export type Overlay =
+  | { type: "missions" }
   | { type: "palette" }
   | { type: "history" }
   | { type: "appearance" }
@@ -65,6 +83,8 @@ export type State = {
   sideWidth: number;
   ambient: Ambient;
   music: Music[];
+  missions: Mission[];
+  missionPlan: MissionPlan;
   // below: not saved
   info: Record<string, Info>;
   unseen: Record<string, true>;
@@ -82,11 +102,18 @@ export type State = {
   /** Finished conversations whose star has not fallen into the sky of their project yet. */
   fallen: Record<string, true>;
   update: "none" | "available" | "installing";
+  /** Present while agents take missions. */
+  run: MissionRun | null;
+  /** How the last run ended. */
+  outcome: string | null;
+  /** Seeing every project at once, from far away. */
+  galaxy: boolean;
+  totals: Record<string, Total>;
 };
 
 let state: State = {
-  ready: false, projects: [], activeProject: null, sidebar: true, fontSize: 13, theme: "eclipse", agent: "claude", sideWidth: 0.46, ambient: { moon: true, agenda: false, sound: "rain", volume: 0.5 }, music: [],
-  info: {}, unseen: {}, branches: {}, overlay: null, finding: false, side: null, changes: 0, finished: 0, changed: {}, fallen: {}, update: "none",
+  ready: false, projects: [], activeProject: null, sidebar: true, fontSize: 13, theme: "eclipse", agent: "claude", sideWidth: 0.46, ambient: { moon: true, agenda: false, sound: "rain", volume: 0.5 }, music: [], missions: [], missionPlan: { limit: 5, atOnce: 2, mode: "auto" },
+  info: {}, unseen: {}, branches: {}, overlay: null, finding: false, side: null, changes: 0, finished: 0, changed: {}, fallen: {}, update: "none", run: null, outcome: null, galaxy: false, totals: {},
 };
 /** Waiting for its pane to start; see newTab. */
 export const firstInput = new Map<string, Draft>();
@@ -96,13 +123,13 @@ let saveTimer = 0;
 function save(): Promise<unknown> {
   clearTimeout(saveTimer);
   saveTimer = 0;
-  const { projects, activeProject, sidebar, fontSize, theme, agent, opencodeModel, sideWidth, ambient, music } = state;
-  return invoke("save_state", { state: { version: 1, projects, activeProject, sidebar, fontSize, theme, agent, opencodeModel, sideWidth, ambient, music } });
+  const { projects, activeProject, sidebar, fontSize, theme, agent, opencodeModel, sideWidth, ambient, music, missions, missionPlan } = state;
+  return invoke("save_state", { state: { version: 1, projects, activeProject, sidebar, fontSize, theme, agent, opencodeModel, sideWidth, ambient, music, missions, missionPlan } });
 }
 
 function set(patch: Partial<State>) {
   const persist =
-    state.ready && (["projects", "activeProject", "sidebar", "fontSize", "theme", "agent", "opencodeModel", "sideWidth", "ambient", "music"] as const).some((k) => k in patch && patch[k] !== state[k]);
+    state.ready && (["projects", "activeProject", "sidebar", "fontSize", "theme", "agent", "opencodeModel", "sideWidth", "ambient", "music", "missions", "missionPlan"] as const).some((k) => k in patch && patch[k] !== state[k]);
   state = { ...state, ...patch };
   listeners.forEach((l) => l());
   if (persist && !saveTimer) saveTimer = window.setTimeout(() => void save(), 300);
@@ -127,7 +154,9 @@ function applyTheme() {
 const uid = () => crypto.randomUUID();
 
 export const currentProject = (s = state) => s.projects.find((p) => p.id === s.activeProject) ?? null;
+/** None on the start screen, nor in the galaxy, where no conversation is in sight. */
 export const currentTab = (s = state) => {
+  if (s.galaxy) return null;
   const project = currentProject(s);
   return project?.tabs.find((t) => t.id === project.activeTab) ?? null;
 };
@@ -153,7 +182,7 @@ const setProject = (id: string, change: (p: Project) => Project) =>
 const setTab = (project: string, tab: string, change: (t: Tab) => Tab) =>
   setProject(project, (p) => ({ ...p, tabs: p.tabs.map((t) => (t.id === tab ? change(t) : t)) }));
 
-function locate(pane: string) {
+export function locate(pane: string) {
   for (const project of state.projects)
     for (const tab of project.tabs)
       for (const leaf of leaves(tab.root)) if (leaf.id === pane) return { project, tab, pane: leaf };
@@ -276,7 +305,7 @@ export const actions = {
   overlay: (overlay: Overlay) => set({ overlay, finding: false }),
   find: (finding: boolean) => set({ finding }),
   /** Opens a side panel, or closes it if it is the one open. */
-  side: (side: State["side"]) => set({ side: side === state.side || !currentProject() ? null : side }),
+  side: (side: State["side"]) => set({ side: side === state.side || state.galaxy || !currentProject() ? null : side }),
   resizeSide: (width: number) => set({ sideWidth: Math.min(0.72, Math.max(0.28, width)) }),
   setChanges: (changes: number) => changes !== state.changes && set({ changes }),
   /** Newest first; adding one again brings what changed in it. */
@@ -287,6 +316,17 @@ export const actions = {
   landed(id: string) {
     const { [id]: _, ...fallen } = state.fallen;
     set({ fallen });
+  },
+  setMissions: (change: (missions: Mission[]) => Mission[]) => set({ missions: change(state.missions) }),
+  patchMission: (id: string, patch: Partial<Mission>) => set({ missions: state.missions.map((m) => (m.id === id ? { ...m, ...patch } : m)) }),
+  setMissionPlan: (patch: Partial<MissionPlan>) => set({ missionPlan: { ...state.missionPlan, ...patch } }),
+  setRun: (run: MissionRun | null, outcome: string | null = null) => set({ run, outcome }),
+  setTotals: (totals: State["totals"]) => set({ totals }),
+  galaxy(on = !state.galaxy) {
+    if (on === state.galaxy || (on && !state.projects.length)) return;
+    // It looks from one of them, so there has to be one
+    set({ galaxy: on, finding: false, activeProject: state.activeProject ?? state.projects[0]?.id ?? null, ...(on ? { side: null } : {}) });
+    if (!on) markSeen();
   },
   toggleSidebar: () => set({ sidebar: !state.sidebar }),
 
@@ -313,7 +353,7 @@ export const actions = {
     const uses = (i: number) => state.projects.filter((p) => p.corona === i).length;
     const corona = CORONAS.map((_, i) => i).sort((a, b) => uses(a) - uses(b))[0];
     const project: Project = { id: uid(), path, name: nameOf(path), corona, tabs: [], activeTab: null };
-    set({ projects: [...state.projects, project], activeProject: project.id });
+    set({ projects: [...state.projects, project], activeProject: project.id, galaxy: false });
     void refreshBranches();
   },
   async pickFolder() {
@@ -321,7 +361,7 @@ export const actions = {
     if (path) actions.addProject(path);
   },
   selectProject(id: string) {
-    set({ activeProject: id, finding: false });
+    set({ activeProject: id, finding: false, galaxy: false });
     markSeen();
     void refreshChanges();
   },
@@ -347,7 +387,7 @@ export const actions = {
       const index = state.projects.findIndex((p) => p.id === id);
       const projects = state.projects.filter((p) => p.id !== id);
       const next = projects[Math.min(index, projects.length - 1)]?.id ?? null;
-      set({ projects, activeProject: state.activeProject === id ? next : state.activeProject });
+      set({ projects, activeProject: state.activeProject === id ? next : state.activeProject, missions: state.missions.filter((m) => m.project !== id), ...(projects.length ? {} : { galaxy: false }) });
       void dropPanes(panes);
     };
     if (body) set({ overlay: { type: "confirm", title: `Remover ${project.name} da lista?`, body, action: "Remover projeto", run: () => guard(panes, "Remover projeto", remove) } });
@@ -358,28 +398,34 @@ export const actions = {
   home(id = state.activeProject) {
     if (!id) return set({ overlay: { type: "palette" } });
     setProject(id, (p) => ({ ...p, activeTab: null }));
-    set({ activeProject: id, finding: false });
+    set({ activeProject: id, finding: false, galaxy: false });
   },
-  /** `first` is a message for Claude or a command for the shell. It is never saved, so it runs once. */
-  newTab(kind: Pane["kind"], extra?: Partial<Pane>, first?: Draft, into = state.activeProject) {
+  /**
+   * `first` is a message for Claude or a command for the shell. It is never saved, so it runs once.
+   * `behind` leaves on screen what is there. Gives the pane back.
+   */
+  newTab(kind: Pane["kind"], extra?: Partial<Pane>, first?: Draft, into = state.activeProject, behind = false): string | undefined {
     const project = state.projects.find((p) => p.id === into);
-    if (!project) return set({ overlay: { type: "palette" } });
+    if (!project) return void set({ overlay: { type: "palette" } });
     const pane = makePane(kind, extra);
     if (first) firstInput.set(pane.id, first);
     const tab: Tab = { id: uid(), root: pane, active: pane.id };
-    setProject(project.id, (p) => ({ ...p, tabs: [...p.tabs, tab], activeTab: tab.id }));
+    setProject(project.id, (p) => ({ ...p, tabs: [...p.tabs, tab], activeTab: behind ? p.activeTab : tab.id }));
+    if (!behind && state.galaxy) set({ galaxy: false });
+    return pane.id;
   },
   /** Starts a conversation in a copy of the project, made from its last commit. */
-  async newWork(project: Project, name: string, extra: Partial<Pane>, first: Draft) {
+  async newWork(project: Project, name: string, extra: Partial<Pane>, first?: Draft, behind = false) {
     const work = await invoke<Work>("work_create", { path: project.path, name });
     setProject(project.id, (p) => ({ ...p, tasks: [...(p.tasks ?? []), { ...work, title: name, agent: extra.agent }] }));
-    actions.newTab("claude", { ...extra, work }, first, project.id);
+    const pane = actions.newTab("claude", { ...extra, work }, first, project.id, behind);
     void refreshBranches();
+    return pane;
   },
   /** Back to a copy that was left for later. */
-  openWork(task: Task) {
+  openWork(task: Task, project = state.activeProject, behind = false) {
     const { path, branch, session, title, agent } = task;
-    actions.newTab("claude", { work: { path, branch }, agent, ...(session ? { session, title } : {}) });
+    return actions.newTab("claude", { work: { path, branch }, agent, ...(session ? { session, title } : {}) }, undefined, project, behind);
   },
   /** Copies git knows about and Cais does not, as after the project was removed from the list. */
   foundWork(project: string, found: Work[]) {
@@ -410,7 +456,7 @@ export const actions = {
     for (const tab of currentProject()?.tabs ?? [])
       for (const pane of leaves(tab.root)) if (pane.session === session) return actions.reveal(pane.id);
     const task = currentProject()?.tasks?.find((t) => t.session === session);
-    if (task) return actions.openWork(task);
+    if (task) return void actions.openWork(task);
     actions.newTab("claude", { session, title, agent });
   },
   /** Switches a conversation between Cais and the agent's own interface. The conversation goes along. */
@@ -428,7 +474,7 @@ export const actions = {
     const project = state.projects.find((p) => p.tabs.some((t) => t.id === id));
     if (!project) return;
     setProject(project.id, (p) => ({ ...p, activeTab: id }));
-    set({ activeProject: project.id, finding: false });
+    set({ activeProject: project.id, finding: false, galaxy: false });
     markSeen();
     void refreshChanges();
   },
@@ -448,7 +494,7 @@ export const actions = {
   split(dir: "row" | "col") {
     const project = currentProject();
     const tab = currentTab();
-    if (!project || !tab) return actions.newTab("shell");
+    if (!project || !tab) return void actions.newTab("shell");
     const pane = makePane("shell", { cwd: state.info[tab.active]?.cwd, work: currentPane()?.work });
     setTab(project.id, tab.id, (t) => ({ ...t, root: splitPane(t.root, t.active, dir, pane, uid()), active: pane.id }));
   },
@@ -581,6 +627,9 @@ export async function start() {
     sideWidth: saved?.sideWidth ?? 0.46,
     ambient: { ...state.ambient, ...saved?.ambient },
     music: saved?.music ?? [],
+    // The app closed in the middle of them
+    missions: (saved?.missions ?? []).map((m) => (m.state === "working" ? { ...m, state: "queued", why: "O Cais fechou no meio" } : m)),
+    missionPlan: { ...state.missionPlan, ...saved?.missionPlan },
   });
   applyTheme();
   systemLight.addEventListener("change", () => {

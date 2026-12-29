@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agenda;
+mod awake;
 mod chat;
 mod claude;
 mod git;
@@ -118,6 +119,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             load_state,
             save_state,
+            awake::awake,
             pty::spawn,
             pty::write,
             pty::resize,
@@ -166,6 +168,7 @@ fn main() {
             tray::tray_update,
             usage::usage,
             usage::usage_of,
+            usage::usage_total,
             spotify::spotify_state,
             spotify::spotify_send,
             spotify::spotify_play,

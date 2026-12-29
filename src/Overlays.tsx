@@ -4,7 +4,7 @@ import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo
 import { AmbientContent } from "./Ambient";
 import { DeploysContent } from "./DeploysDialog";
 import { ago, useHistory } from "./Home";
-import { AgentIcon, AmbientIcon, BranchIcon, ClaudeIcon, CoinIcon, DeployIcon, FolderIcon, GlobeIcon, HistoryIcon, MusicIcon, ShellIcon, SplitIcon, ThemeIcon } from "./icons";
+import { AgentIcon, AmbientIcon, BranchIcon, ClaudeIcon, CoinIcon, DeployIcon, FolderIcon, GalaxyIcon, GlobeIcon, HistoryIcon, MissionsIcon, MusicIcon, ShellIcon, SplitIcon, ThemeIcon } from "./icons";
 import { score } from "./search";
 import { play, SOUNDS, soundPlaying, stop } from "./sounds";
 import { bodyOf, actions, currentProject, getState, type Overlay, type Project, useStore } from "./store";
@@ -13,6 +13,7 @@ import { Moon } from "./Sidebar";
 import { BODIES, BODY_NAMES } from "./stars";
 import { corona, CORONAS, resolveTheme, type Theme, THEMES } from "./theme";
 import { UsageContent } from "./UsageDialog";
+import { MissionsContent } from "./MissionsDialog";
 import { useKnown } from "./deploys";
 import { PictureContent } from "./PictureViewer";
 import { MusicContent, start } from "./MusicDialog";
@@ -131,6 +132,8 @@ function Palette() {
           { key: "next", label: "Ir para a conversa que precisa de você", hint: keys("⌘J"), icon: <ClaudeIcon />, run: actions.nextAttention },
           { key: "review", label: "Revisar mudanças e fazer commit", hint: keys("⌘G"), icon: <BranchIcon />, run: () => actions.side("review") },
           { key: "preview", label: "Prévia do site", hint: keys("⌘E"), icon: <GlobeIcon />, run: () => actions.side("preview") },
+          { key: "missions", label: "Missões: tarefas que os agentes pegam sozinhos", hint: keys("⌘I"), icon: <MissionsIcon />, run: () => actions.overlay({ type: "missions" }) },
+          { key: "galaxy", label: "Galáxia: ver todos os projetos", hint: keys("⌘R"), icon: <GalaxyIcon />, run: () => actions.galaxy(true) },
           { key: "usage", label: "Uso e custo", hint: keys("⌘U"), icon: <CoinIcon />, run: () => actions.overlay({ type: "usage" }) },
           ...(vercel ? [{ key: "deploys", label: "Deploys na Vercel", icon: <DeployIcon />, run: () => actions.overlay({ type: "deploys" }) }] : []),
           { key: "view", label: "Alternar entre a conversa e o terminal do Claude ou opencode", icon: <ClaudeIcon />, run: () => actions.toggleView() },
@@ -262,6 +265,12 @@ const Deploys = () => (
   </Modal>
 );
 
+const Missions = () => (
+  <Modal className="missions" label="Missões">
+    <MissionsContent />
+  </Modal>
+);
+
 const Picture = ({ images, at }: Extract<Overlay, { type: "picture" }>) => (
   <Modal className="picture" label="Imagem">
     <PictureContent images={images} at={at} />
@@ -321,6 +330,7 @@ export function Overlays() {
     case "appearance": return <Appearance />;
     case "menu": return <ProjectMenu id={overlay.project} x={overlay.x} y={overlay.y} />;
     case "usage": return <Usage />;
+    case "missions": return <Missions />;
     case "ambient": return <Ambient />;
     case "music": return <Music />;
     case "deploys": return <Deploys />;

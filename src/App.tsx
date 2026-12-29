@@ -3,6 +3,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { type CSSProperties, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { deliver, homeId } from "./deliver";
 import { createEclipse } from "./eclipse";
+import { Galaxy, usePinch, useTotals } from "./GalaxyView";
+import { placePlanets, sizeOf } from "./galaxy";
 import { Header } from "./Header";
 import { discOf, ringed } from "./stars";
 import { ProjectHome, Welcome } from "./Home";
@@ -14,7 +16,7 @@ import { RadioBar } from "./RadioBar";
 import { Side } from "./Side";
 import { Sidebar } from "./Sidebar";
 import { SkyContext, useSky } from "./sky";
-import { activity, bodyOf, currentProject, currentTab, currentTheme, useStore } from "./store";
+import { activity, bodyOf, currentProject, panesOf, currentTab, currentTheme, useStore } from "./store";
 import { accentOf, corona } from "./theme";
 import { useSpotify } from "./useSpotify";
 import { mac } from "./platform";
@@ -92,7 +94,9 @@ function Eclipse() {
   const home = !currentTab(state);
   const theme = currentTheme(state);
   const body = bodyOf(project);
-  const doing = activity(state.projects.flatMap((p) => p.tabs.flatMap((t) => leaves(t.root))), state);
+  const { galaxy, projects, totals } = state;
+  // Up there each planet shows its own; anywhere else the sky tells about all of them
+  const doing = activity(galaxy && project ? panesOf(project) : state.projects.flatMap((p) => p.tabs.flatMap((t) => leaves(t.root))), state);
   const left = state.sidebar ? SIDEBAR : 0;
   const share = state.side && project ? 1 - state.sideWidth : 1;
   const busy = doing === "working" || doing === "waiting";
@@ -106,8 +110,20 @@ function Eclipse() {
   useLayoutEffect(() => {
     const stage = { w: (w - left) * share, h: h - HEADER };
     const disc = discOf(stage.w, stage.h, body);
+    const most = Math.max(0, ...projects.map((p) => totals[p.id]?.tokens ?? 0));
+    const places = galaxy ? placePlanets(projects.map((p) => sizeOf(totals[p.id]?.tokens ?? 0, most)), stage.w, stage.h) : [];
+    const here = places[projects.findIndex((p) => p.id === project?.id)];
     show.current?.({
-      ...(home
+      id: project?.id ?? "",
+      galaxy: galaxy
+        ? projects.map((p, i) => {
+            const is = activity(panesOf(p), state);
+            return { id: p.id, at: { ...places[i], x: left + places[i].x, y: HEADER + places[i].y }, body: bodyOf(p), corona: corona(p.corona), flare: Number(is === "waiting"), energy: Number(is === "working"), rest: Number(is === "done") };
+          })
+        : null,
+      ...(here
+        ? { x: left + here.x, y: HEADER + here.y, radius: here.r, light: 1 }
+        : home
         ? { x: left + disc.x, y: HEADER + disc.y, radius: disc.r, light: 1 }
         : ringed(body)
           ? { x: left + stage.w * 0.82, y: HEADER + stage.h * 0.13, radius: Math.min(stage.h * 0.2, stage.w * 0.2), light: busy ? 0.42 : 0.3 }
@@ -122,11 +138,21 @@ function Eclipse() {
       finished: state.finished,
       moon: body === "moon" ? moon : null,
       // Next to text it would only be in the way, and frozen while nothing moves
-      ...(home ? { rain, clouds, dusk } : { rain: 0, clouds: 0, dusk: 0 }),
+      ...(home && !galaxy ? { rain, clouds, dusk } : { rain: 0, clouds: 0, dusk: 0 }),
       alive: home || busy,
     });
-  }, [w, h, left, home, project?.corona, body, doing, theme, share, state.finished, moon?.angle, moon?.south, rain, clouds, dusk]);
+  }, [w, h, left, home, project?.corona, body, doing, theme, share, state.finished, moon?.angle, moon?.south, rain, clouds, dusk, galaxy, galaxy && projects, galaxy && state.info, galaxy && state.unseen, totals]);
   return <canvas className="eclipse" ref={canvas} aria-hidden />;
+}
+
+/** True while the camera flies from the galaxy to a project, whose screen appears as it arrives. */
+function useLanding(galaxy: boolean) {
+  const [away, setAway] = useState(galaxy);
+  useEffect(() => {
+    const timer = setTimeout(() => setAway(galaxy), galaxy ? 0 : 1300);
+    return () => clearTimeout(timer);
+  }, [galaxy]);
+  return away && !galaxy;
 }
 
 export function App() {
@@ -135,7 +161,10 @@ export function App() {
   const tab = currentTab(state);
   const accent = accentOf(corona(project?.corona ?? 0), currentTheme(state));
   const fullscreen = useFullscreen();
+  const landing = useLanding(state.galaxy);
   useFileDrop();
+  usePinch();
+  useTotals();
   const sky = useSky();
   useLayoutEffect(() => document.documentElement.style.setProperty("--accent", accent), [accent]);
   return (
@@ -146,11 +175,11 @@ export function App() {
       <main>
         <Header />
         <RadioBar />
-        <div className="work">
+        <div className="work" data-landing={landing || undefined}>
           <div className="stage">
-            {!project ? <Welcome /> : tab ? <Panes key={tab.id} project={project} tab={tab} /> : <ProjectHome key={project.id} project={project} />}
+            {state.galaxy ? <Galaxy /> : !project ? <Welcome /> : tab ? <Panes key={tab.id} project={project} tab={tab} /> : <ProjectHome key={project.id} project={project} />}
           </div>
-          {project && <Side project={project} />}
+          {project && !state.galaxy && <Side project={project} />}
         </div>
       </main>
       <Overlays />

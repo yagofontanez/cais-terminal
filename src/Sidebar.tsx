@@ -1,7 +1,7 @@
 import { type CSSProperties, useEffect, useState, useSyncExternalStore } from "react";
 import type { Chat } from "./chat";
 import { chats } from "./chats";
-import { AgentIcon, AmbientIcon, CloseIcon, CopiesIcon, PlusIcon, SearchIcon, ShellIcon, SidebarIcon, ThemeIcon } from "./icons";
+import { AgentIcon, AmbientIcon, CloseIcon, CopiesIcon, GalaxyIcon, MissionsIcon, PlusIcon, SearchIcon, ShellIcon, SidebarIcon, ThemeIcon } from "./icons";
 import { leaves, type Pane } from "./layout";
 import { Planet } from "./Planet";
 import { Player } from "./Player";
@@ -113,7 +113,7 @@ function Group({ project, index }: { project: Project; index: number }) {
 }
 
 export function Sidebar() {
-  const { projects } = useStore();
+  const { projects, galaxy, run } = useStore();
   const sound = useSound();
   return (
     <aside>
@@ -121,6 +121,8 @@ export function Sidebar() {
         <button className="tool" aria-label="Esconder lateral" title={keys("Esconder lateral (⌘B)")} onClick={actions.toggleSidebar}><SidebarIcon /></button>
         <button className="tool" aria-label="Aparência" title={keys("Aparência (⌘,)")} onClick={() => actions.overlay({ type: "appearance" })}><ThemeIcon /></button>
         <button className="tool" aria-label="Ambiente" aria-pressed={!!sound} title={mac ? "Ambiente: sons, letra, céu e agenda" : "Ambiente: sons e céu"} onClick={() => actions.overlay({ type: "ambient" })}><AmbientIcon /></button>
+        <button className="tool" aria-label="Missões" aria-pressed={!!run} title={keys("Missões (⌘I)")} onClick={() => actions.overlay({ type: "missions" })}><MissionsIcon /></button>
+        {!!projects.length && <button className="tool" aria-label="Galáxia" aria-pressed={galaxy} title={keys("Galáxia: todos os projetos (⌘R)")} onClick={() => actions.galaxy()}><GalaxyIcon /></button>}
       </div>
       <button className="search" onClick={() => actions.overlay({ type: "palette" })}><SearchIcon /> {mac ? "Buscar projeto ou ação" : "Buscar projeto"} <kbd>{keys("⌘P")}</kbd></button>
       <nav aria-label="Projetos">

@@ -3,8 +3,9 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useMeeting } from "./agenda";
 import { AGENTS } from "./chat";
 import { moving, useDeploys } from "./deploys";
-import { BranchIcon, CallIcon, ChatIcon, ClaudeIcon, CloseIcon, CopiesIcon, DeployIcon, GlobeIcon, HistoryIcon, MaximizeIcon, MinimizeIcon, ShellIcon, SidebarIcon, SplitIcon } from "./icons";
+import { BranchIcon, CallIcon, ChatIcon, ClaudeIcon, CloseIcon, CopiesIcon, DeployIcon, GlobeIcon, HistoryIcon, MissionsIcon, MaximizeIcon, MinimizeIcon, ShellIcon, SidebarIcon, SplitIcon } from "./icons";
 import { isChat } from "./layout";
+import { dollars } from "./money";
 import { actions, agentOf, currentPane, currentProject, paneTitle, type Project, rootOf, useStore } from "./store";
 import { keys, mac } from "./platform";
 
@@ -36,6 +37,22 @@ function Agenda() {
   );
 }
 
+/** How the missions are going, while agents take them. */
+function Run() {
+  const { run, missions, info } = useStore();
+  if (!run) return null;
+  const left = missions.filter((m) => m.state === "queued" || m.state === "working");
+  const waiting = left.some((m) => m.state === "working" && m.pane && info[m.pane]?.status === "waiting");
+  const over = run.done + run.failed;
+  const total = over + left.length;
+  return (
+    <button className="run" title={keys("Missões (⌘I)")} aria-label={`Missões: ${over} de ${total}, ${dollars(run.spent)} de ${dollars(run.limit)}`} onClick={() => actions.overlay({ type: "missions" })}>
+      {waiting ? <span className="signal" data-is="waiting" /> : run.until ? <MissionsIcon /> : <span className="signal" data-is="working" />}
+      <span>{over}/{total}</span> <small>{dollars(run.spent)}</small>
+    </button>
+  );
+}
+
 /** Drawn here, because the header takes the place of the title bar of Windows. */
 function WindowButtons() {
   const window = getCurrentWindow();
@@ -62,17 +79,18 @@ export function Header() {
           <div className="crumbs" data-tauri-drag-region>
             <button onClick={() => actions.home()}>{project.name}</button>
             <span aria-hidden>/</span>
-            <strong>{pane ? paneTitle(pane, project, state) : "Nova conversa"}</strong>
+            <strong>{state.galaxy ? "Galáxia" : pane ? paneTitle(pane, project, state) : "Nova conversa"}</strong>
           </div>
           <Agenda />
-          <Deploy project={project} />
-          {branch && (
+          <Run />
+          {!state.galaxy && <Deploy project={project} />}
+          {branch && !state.galaxy && (
             <button className="branch" data-copy={!!pane?.work || undefined} aria-pressed={state.side === "review"} title={pane?.work ? keys("Revisar e juntar esta cópia (⌘G)") : keys("Revisar mudanças (⌘G)")} onClick={() => actions.side("review")}>
               {pane?.work ? <CopiesIcon /> : <BranchIcon />} <span>{pane?.work ? branch.replace(/^cais\//, "") : branch}</span>
               {state.changes > 0 && <b aria-label={state.changes === 1 ? "1 arquivo alterado" : `${state.changes} arquivos alterados`}>{state.changes}</b>}
             </button>
           )}
-          <div className="tools">
+          {!state.galaxy && <div className="tools">
             {pane?.kind === "claude" && (
               <button className="tool" aria-label={toggle} title={toggle} onClick={() => actions.toggleView()}><ChatIcon /></button>
             )}
@@ -81,7 +99,7 @@ export function Header() {
             <button className="tool" aria-label="Novo terminal" title={keys("Novo terminal (⌘T)")} onClick={() => actions.newTab("shell")}><ShellIcon /></button>
             <button className="tool" aria-label="Dividir" title={keys("Dividir (⌘D)")} onClick={() => actions.split("row")}><SplitIcon /></button>
             <button className="tool" aria-label="Conversas anteriores" title={keys("Conversas anteriores (⌘Y)")} onClick={() => actions.overlay({ type: "history" })}><HistoryIcon /></button>
-          </div>
+          </div>}
         </>
       )}
       {!project && <><span className="grow" data-tauri-drag-region /><Agenda /></>}

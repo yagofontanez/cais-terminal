@@ -203,8 +203,7 @@ export class OpenCodeChat extends Chat {
       if (!opened) opened = await this.create();
       this.setup(opened);
       this.loading = false;
-      this.ready = true;
-      for (const draft of this.waiting.splice(0)) this.deliver(draft);
+      this.opened();
       this.changed();
     } catch (error) {
       this.stop(String((error as Error).message));
@@ -301,7 +300,7 @@ export class OpenCodeChat extends Chat {
       if (stopped) this.note("Você parou aqui");
     }
     if (failure) this.note(failure, true);
-    if (!this.answering) this.finish(!stopped && !failure);
+    if (!this.answering) this.finish(failure ? { how: "error", text: failure } : { how: stopped ? "stopped" : "done" });
     this.changed();
     if (!this.titled && !failure) void this.name();
   }
@@ -330,7 +329,7 @@ export class OpenCodeChat extends Chat {
       this.note((error as Error).message, true);
     }
     this.since = null;
-    this.finish(true);
+    this.finish({ how: "done" });
     this.changed();
   }
 
@@ -341,10 +340,10 @@ export class OpenCodeChat extends Chat {
   }
   setModel(model: string) {
     this.events.model(model);
-    this.configure("model", model).then((r) => this.setup(r), (e) => this.note(e.message, true));
+    this.whenReady(() => void this.configure("model", model).then((r) => this.setup(r), (e) => this.note(e.message, true)));
   }
   setMode(mode: string) {
-    this.configure("mode", mode).then((r) => this.setup(r), (e) => this.note(e.message, true));
+    this.whenReady(() => void this.configure("mode", mode).then((r) => this.setup(r), (e) => this.note(e.message, true)));
   }
 
   allow(ask: Ask, _input?: Ask["input"], always?: any[]) {

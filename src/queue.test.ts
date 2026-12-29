@@ -78,3 +78,46 @@ test("a queue left behind comes back, and waits", async () => {
   expect(again.paused).toBe(false);
   expect(saved.size).toBe(0);
 });
+
+const calls = async (command: string) => vi.mocked((await import("@tauri-apps/api/core")).invoke).mock.calls.filter(([c]) => c === command).map(([, a]) => a as any);
+
+test("a job says how it ended, and only that process has its budget", async () => {
+  const chat = await open("job");
+  const ends: any[] = [];
+  const work = () => {
+    chat.job = { budget: 2, mode: "auto", ended: (e) => ends.push(e) };
+    chat.send(draft("vai"));
+  };
+  work();
+  result({ is_error: true, terminal_reason: "budget_exhausted", errors: ["Reached maximum budget ($2)"] });
+  work();
+  say({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: 1798642800 } });
+  result({ is_error: true, result: "You've hit your limit" });
+  expect(ends).toMatchObject([{ how: "budget" }, { how: "limit", until: 1798642800000 }]);
+
+  await chat.rest();
+  const old = output;
+  work();
+  await settled();
+  expect((await calls("chat_open")).at(-1).req).toMatchObject({ id: "job", budget: 2 });
+  old.onmessage(JSON.stringify({ type: "exit", error: "" }));
+  expect(chat.ended).toBeNull();
+  say({ type: "control_response", response: { subtype: "success", request_id: "initialize:2", response: { models: [], commands: [] } } });
+  expect(sent.at(-2)).toMatchObject({ request: { subtype: "set_permission_mode", mode: "auto" } });
+  expect(said().at(-1)).toBe("vai");
+  result();
+  expect(ends.at(-1)).toEqual({ how: "done" });
+});
+
+test("a job stopped before its process is ready never starts", async () => {
+  const chat = await open("halt");
+  await chat.rest();
+  const ends: any[] = [];
+  chat.job = { budget: 1, mode: "auto", ended: (e) => ends.push(e) };
+  chat.send(draft("não vá"));
+  chat.halt();
+  await settled();
+  expect(ends).toEqual([{ how: "stopped" }]);
+  expect(said()).toEqual([]);
+  expect(chat.since).toBeNull();
+});

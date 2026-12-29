@@ -47,6 +47,8 @@ export const CoinIcon = () => <Icon><circle cx="8" cy="8" r="5.500" /><path d="M
 export const OpenCodeIcon = () => <Icon><path d="M3.750 2.750h8.500v10.500h-8.500zM6.250 6.250h3.500v4.500h-3.500z" /></Icon>;
 export const AgentIcon = ({ of }: { of?: string }) => (of === "opencode" ? <OpenCodeIcon /> : <ClaudeIcon />);
 export const AmbientIcon = () => <Icon><path d="M4.750 9.500a2.750 2.750 0 0 1 .3-5.480 3.750 3.750 0 0 1 7.050 1.230A2.200 2.200 0 0 1 11.500 9.500zM5.250 11.750l-.75 1.500M8.250 11.750l-.75 1.500M11.250 11.750l-.75 1.500" /></Icon>;
+export const MissionsIcon = () => <Icon><path d="m2.500 4.250 1.250 1.250 2-2.500M2.500 11l1.250 1.250 2-2.500M8.500 4.500h5M8.500 11.250h5" /></Icon>;
+export const GalaxyIcon = () => <Icon><circle cx="8" cy="8" r="1.750" fill="currentColor" /><path d="M8 3.750c3.500 0 5.500 1.750 5.500 4.250M8 12.250c-3.500 0-5.500-1.750-5.500-4.250M12.250 12.750v.01M3.750 3.250v.01" /></Icon>;
 export const DeployIcon = () => <Icon><path d="M8 3.250 13.500 12.500h-11z" /></Icon>;
 export const CopiesIcon = () => <Icon><circle cx="4" cy="3.750" r="1.250" /><circle cx="4" cy="12.250" r="1.250" /><circle cx="12" cy="8" r="1.250" /><path d="M4 5v6M4 8h6.750" /></Icon>;
 export const CallIcon = () => <Icon><rect x="2" y="4.500" width="8.500" height="7" rx="1.750" /><path d="m10.500 7.250 3.500-2v5.500l-3.500-2" /></Icon>;

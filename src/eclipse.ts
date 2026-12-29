@@ -1,14 +1,16 @@
 import { pulse } from "./pulse";
-import { type Body, camera, lamps, ringed, viewOf } from "./stars";
+import { between, seenFrom } from "./galaxy";
+import { type Body, camera, type Disc, lamps, planets, ringed, viewOf } from "./stars";
 import type { Corona, Theme } from "./theme";
 
 const VERTEX = "attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }";
 const FRAGMENT = `
 precision highp float;
 uniform vec2 center;
-uniform float radius, time, flow, light, flare, energy, rest, burst, height, day, ready, scale;
+uniform float radius, time, flow, light, flare, energy, rest, burst, width, height, day, ready, scale;
 uniform float beat, loud, turn, roll, real, rain, clouds, dusk;
 uniform float saturn, jupiter, hole; // which body it is, each 0 to 1, so one can turn into another
+uniform float alone, galaxy;         // drawn over the scene as one more planet, by how much; and how much of the milky way shows
 uniform float tilt, lean, dawn;      // how the rings are seen, and how far the sun rose when the app opened
 uniform vec2 look;
 uniform vec4 lamp[4];                // who works on the rings: angle, lane, power
@@ -191,10 +193,21 @@ void main(){
     lit += hole * (1. - dense * front) * smoothstep(0., .8, dawn) * (mix(fire, rim, .55) * bent * (1. - .4 * dir.x) * 1.25 + mix(rim, vec3(1.), .5) * exp(-abs(r - 1.025) / .012) * 1.1);
   }
 
-  vec3 night = sky + (1. - outside) * dark + outside * (halo * exp(-d / 1.5) * .4 * dawn + fire * glow * .95 * (1. - hole * .6) + rim * exp(-d / .03) * (.85 + rest * .7) * risen * (1. - hole) + mix(rim, vec3(1.), .35) * arc * 1.7 + mix(fire, rim, .35) * wave * 1.1);
+  float over = step(.001, alone);
+  vec3 night = sky * (1. - over) + (1. - outside) * dark + outside * (halo * exp(-d / 1.5) * .4 * dawn + fire * glow * .95 * (1. - hole * .6) + rim * exp(-d / .03) * (.85 + rest * .7) * risen * (1. - hole) + mix(rim, vec3(1.), .35) * arc * 1.7 + mix(fire, rim, .35) * wave * 1.1);
   night += spark * mix(vec3(1., .95, .88), rim, .4);
   vec2 far = gl_FragCoord.xy / scale;
-  night += (stars(far + look * 3., 17., .955) * .5 + stars(far + look * 7. + 400., 46., .86) * .75) * mix(vec3(1.), rim, .5) * smoothstep(1.05, 1.9, r) * (1. - clouds * .85);
+  night += (stars(far + look * 3., 17., .955) * .5 + stars(far + look * 7. + 400., 46., .86) * .75) * mix(vec3(1.), rim, .5) * smoothstep(1.05, 1.9, r) * (1. - clouds * .85) * (1. - over);
+  float milk = 0.;
+  if (galaxy > .01) {
+    vec2 at = (gl_FragCoord.xy - vec2(width * .5, height * .5)) / height;
+    float along = at.x * .92 + at.y * .39, across = at.y * .92 - at.x * .39;
+    float puff = noise(vec3(along * 2.6, across * 5., 2.)) * .6 + noise(vec3(along * 7., across * 13., 6.)) * .4;
+    float dust = smoothstep(.42, .7, noise(vec3(along * 4., across * 16., 11.))) * exp(-across * across * 90.);
+    milk = galaxy * exp(-across * across * 13.) * (.25 + puff) * (1. - dust * .7) * smoothstep(1., 1.6, r);
+    night += milk * (mix(halo, vec3(.55, .56, .75), .55) * .17);
+    night += galaxy * exp(-across * across * 9.) * stars(far + look * 2. + 900., 9., .80) * .34 * smoothstep(1.05, 1.9, r);
+  }
   night = night * (1. - dense * .72) + lit * (1. + rest * .35);
   night += outside * low * (vec3(1., .42, .2) * .42 + fire * .16);
   // Clouds pass in front of the corona, which lights them from behind
@@ -222,13 +235,30 @@ void main(){
   noon = mix(noon, mix(vec3(1., .72, .5), fire, .25), low * .5 * outside);
   noon = mix(noon, mix(sky * .86, halo, .12), veil * .42 * mix(.3, 1., outside));
   noon = mix(noon, mix(halo, sky, .35), wet * .3);
+  noon = mix(noon, mix(halo, sky, .45), milk * .22);
 
+  if (over > 0.) {
+    // Only itself and its light, over whatever is behind it
+    float body = 1. - outside, off = length((gl_FragCoord.xy - center) / radius);
+    // The light thins out long before its square ends, while the rings stay whole
+    float fade = alone * mix(pow(smoothstep(3., .95, off), 1.4), 1. - smoothstep(2.7, 3., off), clamp(max(body, dense * 1.6), 0., 1.));
+    vec4 dark = vec4(night, max(body, min(dense, 1.) * .72));
+    vec4 pale = vec4(noon, 1.) * max(body, clamp(distance(noon, sky) * 9., 0., 1.));
+    gl_FragColor = mix(dark, pale, day) * fade;
+    return;
+  }
   vec3 col = mix(canvas, mix(night, noon, day), light);
   col += (hash(vec3(gl_FragCoord.xy, 1.)) - .5) / 128.;  // hides banding
   gl_FragColor = vec4(col, 1.);
 }`;
 
+/** A project seen from far away. */
+export type Far = { id: string; at: Disc; body: Body; corona: Corona } & Pick<Scene, "flare" | "energy" | "rest">;
 export type Scene = {
+  /** The project it is about. */
+  id: string;
+  /** Every project, that one too, while the galaxy is open. Then `x`, `y` and `radius` are its place there. */
+  galaxy: Far[] | null;
   /** Where the disc sits, in CSS pixels from the top left. */
   x: number; y: number; radius: number;
   light: number;
@@ -267,6 +297,8 @@ export function createEclipse(canvas: HTMLCanvasElement) {
 
   let uniforms: Record<string, WebGLUniformLocation | null> = {};
   const setup = () => {
+    // Each planet of the galaxy covers what is behind it by as much as it says
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const program = gl.createProgram();
     for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) {
       const shader = gl.createShader(type)!;
@@ -282,7 +314,7 @@ export function createEclipse(canvas: HTMLCanvasElement) {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(gl.getAttribLocation(program, "p"), 2, gl.FLOAT, false, 0, 0);
     uniforms = Object.fromEntries(
-      ["center", "time", "flow", "burst", "height", "radius", "light", "flare", "energy", "rest", "day", "ready", "scale", "beat", "loud", "turn", "saturn", "jupiter", "hole", "tilt", "lean", "dawn", "look", "lamp", "lampColor", "roll", "real", "sun", "rain", "clouds", "dusk", ...COLORS].map((n) => [n, gl.getUniformLocation(program, n)]),
+      ["center", "time", "flow", "burst", "width", "height", "alone", "galaxy", "radius", "light", "flare", "energy", "rest", "day", "ready", "scale", "beat", "loud", "turn", "saturn", "jupiter", "hole", "tilt", "lean", "dawn", "look", "lamp", "lampColor", "roll", "real", "sun", "rain", "clouds", "dusk", ...COLORS].map((n) => [n, gl.getUniformLocation(program, n)]),
     );
   };
   setup();
@@ -318,6 +350,12 @@ export function createEclipse(canvas: HTMLCanvasElement) {
   /** The same for the sunrise when the app opens, and for the flight between screens. */
   let dawn = calm.matches ? 1 : 0;
   let trip = 1;
+  /** The planets of the galaxy, where they were last, and how much they show. */
+  let sky: Far[] = [];
+  const spots = new Map<string, Disc>();
+  let near = 0;
+  /** The flight in or out of the galaxy: where it began, and how far it went. */
+  let flight = { from: { x: 0, y: 0, r: 1 }, at: 1 };
   /** Where the pointer is, from -1 to 1. Near things follow it more than far ones. */
   const pointer = { x: 0, y: 0 };
   window.addEventListener("pointermove", (e) => {
@@ -336,6 +374,43 @@ export function createEclipse(canvas: HTMLCanvasElement) {
     top: rgb(s.theme.sky[0]), bottom: rgb(s.theme.sky[1]), canvas: rgb(s.theme.canvas),
   });
 
+  /** Which of its uniforms make a planet be that one. */
+  const BODY = ["saturn", "jupiter", "hole", "tilt", "lean", "sun", "roll", "real", "fire", "halo", "rim"] as const;
+  /** Every other project, each one drawn only around itself. */
+  const drawOthers = (s: Scene, live: Disc, scale: number) => {
+    planets.clear();
+    const from = spots.get(s.id);
+    if (!from || near < 0.01) return;
+    planets.set(s.id, live);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.enable(gl.BLEND);
+    gl.uniform1f(uniforms.alone, near);
+    for (const k of ["rain", "clouds", "dusk", "galaxy"]) gl.uniform1f(uniforms[k], 0);
+    gl.uniform1f(uniforms.light, 1);
+    gl.uniform1f(uniforms.burst, 1);
+    gl.uniform3fv(uniforms.lampColor, new Float32Array(12));
+    for (const [i, p] of sky.entries()) {
+      const spot = spots.get(p.id);
+      if (p.id === s.id || !spot) continue;
+      const { x, y, r } = seenFrom(spot, from, live);
+      planets.set(p.id, { x, y, r });
+      const half = r * 3.05;
+      if (x + half < 0 || y + half < 0 || x - half > canvas.clientWidth || y - half > canvas.clientHeight) continue;
+      gl.scissor((x - half) * scale, canvas.height - (y + half) * scale, half * 2 * scale, half * 2 * scale);
+      const goal = goals({ ...s, ...p, moon: null });
+      for (const k of BODY) (goal[k].length > 1 ? gl.uniform3fv(uniforms[k], goal[k]) : gl.uniform1f(uniforms[k], goal[k][0]));
+      gl.uniform2f(uniforms.center, x * scale, canvas.height - y * scale);
+      gl.uniform1f(uniforms.radius, r * scale);
+      gl.uniform1f(uniforms.turn, turn + i * 1.7);
+      for (const k of ["flare", "energy", "rest"] as const) gl.uniform1f(uniforms[k], p[k]);
+      gl.uniform4fv(uniforms.lamp, [time * 0.45 + i, 1.8, p.energy, 0, ...Array(12).fill(0)]);
+      gl.uniform3fv(uniforms.lampColor, [...rgb(p.corona.accent), ...Array(9).fill(0)]);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    gl.disable(gl.BLEND);
+    gl.disable(gl.SCISSOR_TEST);
+  };
+
   const draw = (t: number) => {
     frame = 0;
     if (!target) return;
@@ -343,7 +418,7 @@ export function createEclipse(canvas: HTMLCanvasElement) {
     const elapsed = Math.min(t - last, 100) / 1000;
     const { look } = camera;
     const [lookX, lookY] = target.home && !calm.matches ? [pointer.x, pointer.y] : [0, 0];
-    let moving = burst < 1 || dawn < 1 || trip < 1 || Math.abs(lookX - look.x) + Math.abs(lookY - look.y) > 0.004;
+    let moving = burst < 1 || dawn < 1 || trip < 1 || flight.at < 1 || sky.some((p) => { const s = spots.get(p.id); return !!s && Math.abs(s.x - p.at.x) + Math.abs(s.y - p.at.y) + Math.abs(s.r - p.at.r) > 0.6; }) || Math.abs(lookX - look.x) + Math.abs(lookY - look.y) > 0.004;
     // Slow drift does not need 60 frames per second, and even less while nobody works or next to text; movement does.
     for (const key in goal)
       goal[key].forEach((g, i) => (moving ||= Math.abs(g - now[key][i]) > (Math.abs(g) + 1) * 0.0015));
@@ -362,12 +437,23 @@ export function createEclipse(canvas: HTMLCanvasElement) {
     const chase = calm.matches ? 1 : 1 - Math.exp(-elapsed * 4);
     look.x += (lookX - look.x) * chase;
     look.y += (lookY - look.y) * chase;
+    flight.at = calm.matches ? 1 : Math.min(1, flight.at + elapsed / 1.15);
+    near = target.galaxy ? Math.min(1, Math.max(0, flight.at * 1.7 - 0.5)) : Math.max(0, 1 - flight.at * 1.5);
+    if (flight.at === 1) near = target.galaxy ? 1 : 0;
     const side = Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
     if (!target.moon) turn += calm.matches ? 0 : elapsed * 0.008;
     else turn = Math.abs(side - turn) < 0.002 || calm.matches ? side : turn + (side - turn) * (1 - Math.exp(-elapsed * 3));
     moving ||= !!target.moon && turn !== side;
     const ease = moving && !calm.matches ? 1 - Math.exp(-elapsed * (trip < 1 ? 3.6 : 5.5)) : 1;
     for (const key in goal) now[key] = now[key].map((v, i) => v + (goal[key][i] - v) * ease);
+    for (const { id, at } of sky) {
+      const spot = spots.get(id);
+      spots.set(id, spot ? { x: spot.x + (at.x - spot.x) * ease, y: spot.y + (at.y - spot.y) * ease, r: spot.r + (at.r - spot.r) * ease } : at);
+    }
+    if (flight.at < 1) {
+      const at = between(flight.from, { x: target.x, y: target.y, r: target.radius }, flight.at);
+      [now.x, now.y, now.radius] = [[at.x], [at.y], [at.r]];
+    }
 
     fit();
     const scale = canvas.width / canvas.clientWidth;
@@ -387,10 +473,13 @@ export function createEclipse(canvas: HTMLCanvasElement) {
     gl.uniform1f(uniforms.dawn, 1 - (1 - dawn) ** 2);
     gl.uniform2f(uniforms.look, look.x, -look.y);
     // Next to a conversation nobody is drawn on the rings, but work still runs along them
-    const lit = target.home ? lamps.list.slice(0, 4) : [{ angle: time * 0.45, lane: 1.8, color: target.corona.accent, power: now.energy[0] }];
+    const lit = target.home && !target.galaxy ? lamps.list.slice(0, 4) : [{ angle: time * 0.45, lane: 1.8, color: target.corona.accent, power: now.energy[0] }];
     gl.uniform4fv(uniforms.lamp, Array.from({ length: 4 }, (_, i) => (lit[i] ? [lit[i].angle, lit[i].lane, lit[i].power, 0] : [0, 0, 0, 0])).flat());
     gl.uniform3fv(uniforms.lampColor, Array.from({ length: 4 }, (_, i) => rgb(lit[i]?.color ?? "#000000")).flat());
+    gl.uniform1f(uniforms.width, canvas.width);
     gl.uniform1f(uniforms.height, canvas.height);
+    gl.uniform1f(uniforms.alone, 0);
+    gl.uniform1f(uniforms.galaxy, near);
     gl.uniform1f(uniforms.time, time);
     gl.uniform1f(uniforms.flow, flow);
     gl.uniform1f(uniforms.burst, burst);
@@ -402,6 +491,7 @@ export function createEclipse(canvas: HTMLCanvasElement) {
     for (const k of ["light", "flare", "energy", "rest", "day", "ready", "saturn", "jupiter", "hole", "roll", "real", "rain", "clouds", "dusk"]) gl.uniform1f(uniforms[k], now[k][0]);
     for (const k of COLORS) gl.uniform3fv(uniforms[k], now[k]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    drawOthers(target, { x: camera.x, y: camera.y, r: camera.r }, scale);
     if (moving || (target.alive && !calm.matches)) frame = requestAnimationFrame(draw);
   };
   const wake = () => {
@@ -424,8 +514,21 @@ export function createEclipse(canvas: HTMLCanvasElement) {
     if (!target) now = goals(scene);
     else if (!calm.matches) {
       if (scene.finished > target.finished) burst = 0;
-      if (scene.home !== target.home) trip = 0;
+      const [was, is] = [!!target.galaxy, !!scene.galaxy];
+      if (was !== is || (was && scene.id !== target.id)) {
+        // Leaving towards another project: from here on the camera looks at that one
+        const [a, b] = [spots.get(target.id), spots.get(scene.id)];
+        const other = target.galaxy?.find((p) => p.id === scene.id);
+        if (a && b && other && scene.id !== target.id) {
+          const at = seenFrom(b, a, { x: now.x[0], y: now.y[0], r: now.radius[0] });
+          const { light } = now;
+          now = { ...goals({ ...scene, ...other, moon: null }), x: [at.x], y: [at.y], radius: [at.r], light, rain: [0], clouds: [0], dusk: [0] };
+        }
+        flight = { from: { x: now.x[0], y: now.y[0], r: now.radius[0] }, at: 0 };
+        trip = 1;
+      } else if (scene.home !== target.home) trip = 0;
     }
+    if (scene.galaxy) sky = scene.galaxy;
     target = scene;
     wake();
   };

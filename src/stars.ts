@@ -37,6 +37,8 @@ export function orbitAt(angle: number, lane: number, disc: Disc, { tilt, lean }:
 
 /** What the scene shows right now, on the way to where it goes. In pixels of the window; `r` is 0 until it draws. */
 export const camera = { x: 0, y: 0, r: 0, tilt: 1, lean: 0, look: { x: 0, y: 0 } };
+/** The same for every project while the galaxy is in sight, by id. */
+export const planets = new Map<string, Disc>();
 /** Who works, for the scene to light the rings around them. */
 export const lamps: { list: { angle: number; lane: number; color: string; power: number }[] } = { list: [] };
 

@@ -173,6 +173,8 @@ pub struct OpenRequest {
     opencode: bool,
     /// Claude takes the id it is given; opencode makes its own.
     session: Option<String>,
+    /// In dollars. Claude itself stops when this process has spent it.
+    budget: Option<f64>,
 }
 
 /// Starts the agent. Its messages arrive on `output`; the last one is `{"type":"exit"}`.
@@ -186,10 +188,14 @@ pub fn chat_open(chats: State<'_, Chats>, req: OpenRequest, output: Channel<Stri
         system::agent("opencode", &["acp"])
     } else {
         let flag = if claude::can_resume(&req.cwd, &session) { "--resume" } else { "--session-id" };
+        let budget = req.budget.map(|b| format!("{b:.4}"));
         let mut args = vec![
             "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--include-partial-messages", "--permission-prompt-tool", "stdio", flag, &session,
         ];
+        if let Some(budget) = &budget {
+            args.extend(["--max-budget-usd", budget]);
+        }
         if claude::uses_chrome() {
             args.push("--chrome");
         }

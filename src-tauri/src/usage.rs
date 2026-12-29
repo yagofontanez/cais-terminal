@@ -4,9 +4,11 @@ use crate::{claude, system};
 use serde::Serialize;
 use serde_json::Value;
 use std::{
+    collections::HashMap,
     fs::File,
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
+    sync::Mutex,
 };
 
 #[derive(Serialize, Default, Debug, PartialEq)]
@@ -191,6 +193,42 @@ pub fn usage(path: String) -> Vec<Usage> {
 #[tauri::command(async)]
 pub fn usage_of(cwd: String, session: String) -> Option<Usage> {
     last_count(&claude::transcript_path(&cwd, &session)).map(|c| from_count(&c))
+}
+
+#[derive(Serialize, Default)]
+pub struct Total {
+    cost: f64,
+    tokens: u64,
+    conversations: usize,
+    /// When the last one was touched.
+    modified: u64,
+}
+
+/// How much a project was used. What was read once is kept, since most transcripts never change again.
+#[tauri::command(async)]
+pub fn usage_total(path: String) -> Total {
+    static READ: Mutex<Option<HashMap<PathBuf, (u64, f64, u64)>>> = Mutex::new(None);
+    let mut total = Total::default();
+    let mut add = |modified: u64, cost: f64, tokens: u64| {
+        total.cost += cost;
+        total.tokens += tokens;
+        total.conversations += 1;
+        total.modified = total.modified.max(modified);
+    };
+    for (modified, file) in claude::transcripts(&path) {
+        let known = READ.lock().unwrap().get_or_insert_default().get(&file).copied().filter(|k| k.0 == modified);
+        let (_, cost, tokens) = known.unwrap_or_else(|| {
+            let usage = last_count(&file).map(|c| from_count(&c)).unwrap_or_default();
+            let read = (modified, usage.cost, usage.tokens);
+            READ.lock().unwrap().get_or_insert_default().insert(file, read);
+            read
+        });
+        add(modified, cost, tokens);
+    }
+    for usage in of_opencode(&path) {
+        add(usage.modified, usage.cost, usage.tokens);
+    }
+    total
 }
 
 #[cfg(test)]

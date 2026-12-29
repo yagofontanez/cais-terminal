@@ -1,6 +1,5 @@
 import { type CSSProperties, memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AGENTS, type Ask, type Chat, type Item, type Tool } from "./chat";
-import { chats } from "./chats";
 import { COMMON, NEW } from "./commands";
 import { Composer, refill } from "./Composer";
 import { Diff } from "./Diff";
@@ -9,7 +8,8 @@ import type { Pane } from "./layout";
 import { Block, Code, Copy, Markdown } from "./Markdown";
 import { Thumb } from "./PictureViewer";
 import { amount, dollars } from "./money";
-import { actions, agentOf, firstInput, getState, type Project, useStore, rootOf } from "./store";
+import { openChat } from "./open";
+import { actions, firstInput, type Project, useStore, rootOf } from "./store";
 import { always, count, describe, hunks, pasted } from "./tools";
 import { keys } from "./platform";
 
@@ -281,17 +281,7 @@ export function ChatView({ pane, project, active }: { pane: Pane; project: Proje
   const [chat] = useState(() => {
     const first = firstInput.get(pane.id);
     firstInput.delete(pane.id);
-    return chats.open(
-      pane.id,
-      agentOf(pane),
-      () => ({ root, home: project.path, project: project.name, session: pane.session, model: getState().opencodeModel, titled: !!pane.title, trusted: !!project.trusted, first }),
-      {
-        title: (title) => (title ? actions.setTitle(pane.id, title) : actions.clearTitle(pane.id)),
-        terminal: (command) => actions.toggleView(pane.id, command),
-        history: () => actions.overlay({ type: "history" }),
-        model: actions.setOpencodeModel,
-      },
-    );
+    return openChat(pane, project, first);
   });
   useSyncExternalStore(chat.subscribe, chat.snapshot);
   const { items, asks, since, model, models, mode, modes } = chat;

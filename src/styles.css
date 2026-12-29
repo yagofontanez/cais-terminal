@@ -291,7 +291,10 @@ button.branch[aria-pressed="true"] { background: var(--active); color: var(--tex
 main > header { container: top / inline-size; }
 .deploy { flex: none; gap: 7px; height: 30px; padding: 0 8px; border-radius: 9px; color: var(--muted); white-space: nowrap; }
 .deploy:hover { background: var(--hover); color: var(--text); }
-.deploy .signal { --c: var(--accent); }
+.deploy .signal, .run .signal { --c: var(--accent); }
+.run { flex: none; gap: 7px; height: 30px; padding: 0 10px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 11%, transparent); font-weight: 550; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.run:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.run small { font-weight: 400; color: var(--muted); }
 .deploy[data-state="ready"] svg { fill: currentColor; color: var(--ok); }
 .deploy[data-state="error"] { background: color-mix(in srgb, var(--cut) 13%, transparent); color: var(--cut); font-weight: 550; }
 .deploy[data-state="error"] svg { fill: currentColor; }
@@ -606,6 +609,22 @@ main > header { container: top / inline-size; }
 .says:hover { color: var(--text); }
 @media (max-height: 640px) { .verse { display: none; } }
 @media (prefers-reduced-motion: reduce) { .verse * { animation: none !important; } }
+
+/* Seen from far away: the scene draws the planets, and these are their names and where to click */
+.galaxy { position: absolute; inset: 0; overflow: hidden; }
+.galaxy button { --size: max(var(--r, 0px) * 2.3, 68px); position: absolute; left: 0; top: 0; width: var(--size); height: var(--size); margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2); border-radius: 50%; justify-content: center; }
+.galaxy button::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 26%, transparent), transparent); opacity: 0; transition: opacity 0.25s; }
+.galaxy button:hover::before, .galaxy button:focus-visible::before { opacity: 1; }
+.galaxy button:focus-visible { outline-offset: 0; outline-color: var(--c); }
+.galaxy span { position: absolute; top: calc(50% + var(--r, 0px) * 1.25 + 6px); display: grid; justify-items: center; gap: 1px; width: max-content; max-width: 210px; text-align: center; animation: named 0.5s 0.65s ease-out both; }
+.galaxy strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 550; letter-spacing: -0.01em; }
+.galaxy small { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.galaxy [aria-current] strong { color: var(--c); }
+.galaxy [data-is="waiting"] small { color: var(--text); font-weight: 550; }
+.work[data-landing] .stage > * { animation: landed 0.55s 0.5s ease-out both; }
+@keyframes landed { from { opacity: 0; } }
+@keyframes named { from { opacity: 0; translate: 0 -6px; } }
+@media (prefers-reduced-motion: reduce) { .galaxy span, .work[data-landing] .stage > * { animation: none; } }
 
 /* Conversation: written over the scene, held together by one column */
 .glass[data-chat] { padding: 0; }
@@ -964,6 +983,55 @@ dialog::backdrop { background: var(--shade); }
 .spent-list li :is(strong, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .spent-list li strong { font-weight: 500; }
 .spent-list li small { font-size: 12px; color: var(--faint); }
+
+.missions { margin: 7vh auto auto; width: min(660px, calc(100vw - 40px)); max-height: 86vh; border-radius: 18px; background: var(--raise); }
+.missions[open] { display: flex; flex-direction: column; }
+.missions > * { flex: none; margin-inline: 24px; }
+.missions > h1 { margin-top: 22px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.missions > p { margin-top: 4px; color: var(--muted); }
+.missions > .hint { margin-top: 8px; }
+.missions > .nothing { padding: 26px 0; text-align: center; color: var(--faint); }
+.mission-new { margin-top: 16px; border: 1px solid var(--line); border-radius: 16px; transition: border-color 0.2s; }
+.mission-new:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.mission-new textarea { display: block; width: 100%; max-height: 24vh; padding: 13px 15px 4px; font-size: 14.5px; line-height: 1.5; resize: none; field-sizing: content; }
+.mission-new > div { display: flex; align-items: center; gap: 10px; padding: 6px 8px 8px; }
+.mission-new .send { margin-left: auto; }
+.mission-new .send:disabled { opacity: 0.4; }
+.into { display: flex; align-items: center; gap: 6px; min-width: 0; height: 30px; padding: 0 9px 0 7px; border-radius: 9px; }
+.into:hover, .into:focus-within { background: var(--hover); }
+.into .planet { flex: none; width: 20px; height: 20px; }
+.into select { appearance: none; -webkit-appearance: none; min-width: 0; max-width: 170px; border: 0; outline: 0; background: none; font: inherit; color: inherit; text-overflow: ellipsis; }
+.missions > ul { flex: 0 1 auto; min-height: 60px; margin: 12px 14px 0; padding: 0; overflow-y: auto; list-style: none; scrollbar-width: none; }
+.missions li { display: flex; align-items: center; gap: 4px; padding: 0 6px 0 10px; border-radius: 11px; }
+.missions li:hover { background: var(--hover); }
+.missions li > svg { flex: none; color: var(--faint); margin-right: 4px; }
+.missions li .pip { flex: none; width: 6px; height: 6px; margin: 0 2px; border-radius: 50%; background: var(--faint); }
+.missions li[data-is="failed"] .pip { background: var(--cut); }
+.missions li .tool { flex: none; opacity: 0; }
+.missions li:hover .tool, .missions li .tool:focus-visible, .missions li[data-is="failed"] .tool { opacity: 1; }
+.mission { flex: 1; min-width: 0; display: grid; justify-items: start; gap: 1px; padding: 7px 8px; text-align: left; }
+.mission strong, .mission small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mission strong { font-weight: 500; }
+.mission small { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.missions li[data-is="waiting"] small { color: var(--text); }
+.missions .quiet { align-self: flex-start; height: 28px; margin: 4px 14px 0; padding: 0 10px; border-radius: 8px; font-size: 12.5px; color: var(--muted); }
+.missions .quiet:hover { background: var(--hover); color: var(--text); }
+.missions > .mission-plan { margin: 14px 0 0; padding: 12px 24px 18px; border-top: 1px solid var(--line); }
+.plan-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
+.plan-row .modes button { font-variant-numeric: tabular-nums; }
+.plan-row button:disabled:not([aria-checked="true"]) { opacity: 0.4; }
+.mission-go { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.mission-go span { flex: 1; min-width: 0; padding-right: 10px; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.mission-go button { flex: none; height: 36px; padding: 0 16px; border-radius: 10px; background: color-mix(in srgb, var(--tint) 14%, var(--raise)); font-weight: 550; }
+.mission-go .primary { background: var(--accent); color: var(--ink); }
+.mission-go .primary:disabled { opacity: 0.45; }
+.mission-go button:focus-visible { outline-color: var(--text); outline-offset: 2px; }
+@media (max-height: 620px) {
+  .missions { margin-top: 3vh; max-height: 94vh; }
+  .missions > h1 { margin-top: 16px; }
+  .missions > h1 + p, .missions .quiet { display: none; }
+  .mission-new { margin-top: 10px; }
+}
 
 .confirm { margin: 26vh auto auto; width: min(410px, calc(100vw - 40px)); padding: 24px; border-radius: 18px; }
 .confirm h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }

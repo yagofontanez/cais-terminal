@@ -16,10 +16,12 @@ A macOS and Windows terminal for working on many projects in one window, with Cl
 - Point at something on that site and say what to change: the agent gets the element, a picture and, when it can be found, the file
 - Each project has its own sky: Saturn, the Moon, Jupiter or a black hole, drawn live in its color
 - Open conversations run along the rings, and each finished one leaves a star: every project draws its own constellation
+- The galaxy: zoom out and every project is a planet, larger the more you use it; click one to fly to it
 - The agents' radio: a voice says who finished or needs you, and you answer by voice without looking
 - Hold the right ⌥ key and speak: your words become the message, recognized on your Mac
 - Line up the next messages while the agent works
 - Let several agents work at once, each in its own copy of the project, then review and join or discard each copy
+- Missions: leave a list of tasks and agents work through it on their own, overnight if you want, within a cost limit
 - See the project's Vercel deployments, and send the log of a failed one to the agent
 - The menu bar shows who is working or waiting, and lets you answer permissions from there
 - See what each conversation and project cost
@@ -75,6 +77,8 @@ On Windows, ⌘ with a letter is Ctrl+Shift, and with anything else it is Ctrl. 
 | ⌘J | Go to the conversation that needs you |
 | ⌘G | Review changes and commit |
 | ⌘E | Site preview |
+| ⌘I | Missions |
+| ⌘R, or pinch on the start screen | Galaxy; Esc goes back |
 | ⌘U | Usage and cost |
 | ⌘↵ | Send now instead of queuing, while the agent works |
 | Hold right ⌥ | Dictate the message, or answer the radio; Esc cancels |
@@ -134,6 +138,13 @@ project is on; when both sides changed the same lines, the conflict is solved in
 that still has work keeps it on the start screen. Claude's conversation continues in the project once its copy is gone;
 opencode's does not.
 
+Each mission runs in a separate copy, and nothing is joined, pushed or deployed until you review it. The cost limit is shared
+among the missions. Claude is stopped by its own `--max-budget-usd`; opencode is stopped by Cais when it reaches its part. The
+last step can go slightly over. A mission that uses up its part goes back to the list and continues if there is money left. With
+Automático, Claude decides which commands are safe to run; with Só edições, it only edits files and waits for you on the rest.
+opencode follows its own permissions. If your plan's limit runs out, the missions wait for it to return, or stop if that takes
+more than 12 hours. The computer stays awake while agents work, but closing the lid still puts it to sleep, and quitting Cais stops the missions.
+
 Deployments are read with the [Vercel CLI](https://vercel.com/docs/cli) you are already signed in to, in projects linked with
 `vercel link`. Cais only reads them.
 
@@ -175,10 +186,12 @@ calculated. Lyrics and weather use the internet, only once you turn them on: lyr
 | `src-tauri/src/claude.rs` | Hooks, history and slash commands |
 | `src-tauri/src/git.rs`, `src/ReviewPanel.tsx` | Review, commit and push |
 | `src-tauri/src/work.rs` | Copies of the project: create, join, discard |
+| `src/missions.ts`, `src/MissionsDialog.tsx`, `src-tauri/src/awake.rs` | Missions, and keeping the computer awake |
 | `src-tauri/src/vercel.rs`, `src/deploys.ts`, `src/DeploysDialog.tsx` | Vercel deployments |
 | `src-tauri/src/preview.rs`, `src/PreviewPanel.tsx` | Site preview |
 | `src-tauri/src/point.js`, `src/point.ts` | Pointing at an element of the site |
 | `src/stars.ts`, `src/Heavens.tsx` | Conversations in orbit and constellations |
+| `src/galaxy.ts`, `src/GalaxyView.tsx` | The galaxy: where each planet goes and its size |
 | `src-tauri/src/radio.rs`, `src/onair.ts`, `src/spoken.ts`, `src/RadioBar.tsx` | The agents' radio |
 | `src-tauri/src/tray.rs`, `src/tray.ts` | Menu bar |
 | `src-tauri/src/usage.rs`, `src/UsageDialog.tsx` | Usage and cost |
