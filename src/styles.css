@@ -1183,7 +1183,7 @@ dialog::backdrop { background: var(--shade); }
 .accounts li input { width: 100%; font-weight: 550; text-overflow: ellipsis; }
 .accounts li p { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .accounts li .tool { flex: none; width: 30px; height: 30px; }
-.accounts .quiet { flex: none; justify-content: center; min-width: 126px; height: 30px; padding: 0 11px; border-radius: 9px; font-size: 12.5px; color: var(--muted); }
+.accounts .quiet { flex: none; justify-content: center; min-width: 138px; height: 30px; padding: 0 11px; border-radius: 9px; font-size: 12.5px; color: var(--muted); }
 .accounts .quiet:hover { background: var(--hover); color: var(--text); }
 .accounts .quiet[aria-checked="true"] { background: var(--active); color: var(--text); }
 .allowance { display: grid; grid-template-columns: 58px 40px 1fr; margin-top: 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }

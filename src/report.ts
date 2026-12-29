@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 import { type Period, rangeOf, sayRange } from "./period";
-import { getState, type Project } from "./store";
+import { accountOf, getState, type Project } from "./store";
 
 type Written = { text: string; commits: number; conversations: number };
 export type ReportState = { writing: boolean; said: string; text: string; from: Pick<Written, "commits" | "conversations"> | null; error: string };
@@ -22,6 +22,8 @@ export async function writeReport(projects: Project[], period: Period) {
   const range = rangeOf(period);
   const said = sayRange(range);
   const { agent, opencodeModel, account } = getState();
+  // The one they share, or else the default
+  const chosen = new Set(projects.map((p) => accountOf(p)));
   set({ writing: true, error: "" });
   try {
     const { text, ...from } = await invoke<Written>("report", {
@@ -30,7 +32,7 @@ export async function writeReport(projects: Project[], period: Period) {
       name: said,
       opencode: agent === "opencode",
       model: opencodeModel ?? null,
-      account: account ?? null,
+      account: (chosen.size === 1 ? [...chosen][0] : account) || null,
     });
     set({ text, from, said });
   } catch (error) {

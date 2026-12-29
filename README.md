@@ -22,7 +22,7 @@ A macOS and Windows terminal for working on many projects in one window, with Cl
 - The agents' radio: a voice says who finished or needs you, and you answer by voice without looking
 - Hold the right ⌥ key and speak: your words become the message, recognized on your Mac
 - Line up the next messages while the agent works
-- Keep several Claude accounts signed in and move a conversation from one to another, with everything already said
+- Keep several Claude accounts signed in, one for each project if you want, and move a conversation from one to another, with everything already said
 - Let several agents work at once, each in its own copy of the project, then review and join or discard each copy
 - Missions: leave a list of tasks and agents work through it on their own, overnight if you want, within a cost limit
 - See the project's Vercel deployments, and send the log of a failed one to the agent
@@ -126,7 +126,7 @@ Cais never changes your Claude settings, and asks before running Claude in a fol
 Each extra Claude account is a folder in `~/.cais/accounts` with a login of its own, used through `CLAUDE_CONFIG_DIR`; Claude
 Code itself signs in and keeps the login. Conversations, skills, plugins and settings are links to the ones in `~/.claude`, so
 every account sees the same. On Windows, single files such as `settings.json` are copied when a conversation starts. Nothing
-switches by itself: you pick the account in the message box, in `⌘P`, or in the card that appears when the limit runs out. The
+switches by itself: each project remembers the account chosen on its start screen, the others use the default one, and you pick the account in the message box, in `⌘P`, or in the card that appears when the limit runs out. The
 first message after a switch reads the whole conversation again, so it uses more of the new account's limit. claude.ai connectors and the
 sign-ins of remote MCP servers belong to each account. Limits shown are the last ones Claude Code saved.
 

@@ -7,7 +7,7 @@ import { refreshDeploys } from "./deploys";
 import { CheckIcon, ChevronIcon, CloseIcon } from "./icons";
 import { isChat, type Work } from "./layout";
 import { type Changed, type Joining, type Piece, pieces, type Review, tally } from "./review";
-import { actions, currentPane, panesOf, type Project, useStore } from "./store";
+import { accountOf, actions, currentPane, panesOf, type Project, useStore } from "./store";
 import { command, keys } from "./platform";
 
 /** Messages being written, one per folder. */
@@ -119,7 +119,7 @@ function FileChange({ file, act, busy, start }: { file: Changed; act?: Act; busy
 /** `work` is the copy on screen, if it is one. */
 export function ReviewPanel({ project, work }: { project: Project; work?: Work }) {
   const state = useStore();
-  const { agent, opencodeModel, account } = state;
+  const { agent, opencodeModel } = state;
   const root = work?.path ?? project.path;
   const { review, joining, problem, refresh } = useReview(root, work && project.path);
   const [message, setText] = useState(messages.get(root) ?? "");
@@ -164,7 +164,7 @@ export function ReviewPanel({ project, work }: { project: Project; work?: Work }
     });
   const write = () =>
     void run("write", `O ${AGENTS[agent]} não escreveu a mensagem.`, async () =>
-      setMessage(await invoke<string>("git_message", { root: review!.root, all, opencode: agent === "opencode", model: opencodeModel ?? null, account: account ?? null })));
+      setMessage(await invoke<string>("git_message", { root: review!.root, all, opencode: agent === "opencode", model: opencodeModel ?? null, account: accountOf(project, state) || null })));
   const push = (failure = "O envio não foi aceito.") => run("push", failure, async () => {
     await invoke("git_push", { root: review!.root });
     setDone("Enviado.");

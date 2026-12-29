@@ -37,9 +37,10 @@ function Meter({ name, limit }: { name: string; limit: Limit | null }) {
 }
 
 function Row({ account, busy, signIn }: { account: Account; busy: boolean; signIn: () => void }) {
-  const { accounts, accountNames, account: chosen = "" } = useStore();
+  const { accounts, accountNames, account: chosen = "", projects } = useStore();
   const { id, email, plan, session, week } = account;
   const name = accountName(id, accounts, accountNames);
+  const inUse = accounts.length > 1 ? projects.filter((p) => p.account === id).map((p) => p.name).join(", ") : "";
   const [text, setText] = useState(name);
   useEffect(() => setText(name), [name]);
   const rename = () => {
@@ -50,7 +51,7 @@ function Row({ account, busy, signIn }: { account: Account; busy: boolean; signI
     actions.overlay({
       type: "confirm",
       title: `Remover a conta ${name}?`,
-      body: "O login dela é apagado deste computador. As conversas ficam, e as que estão abertas nela passam para a conta padrão.",
+      body: "O login dela é apagado deste computador. As conversas ficam, e as que estão abertas nela, com os projetos que a usavam, passam para a conta padrão.",
       action: "Remover conta",
       run: () => {
         actions.overlay({ type: "accounts" });
@@ -63,12 +64,13 @@ function Row({ account, busy, signIn }: { account: Account; busy: boolean; signI
       <div>
         <input aria-label={`Nome da conta ${email ?? ""}`} title="Clique para mudar o nome" value={text} spellCheck={false} onChange={(e) => setText(e.target.value)} onBlur={rename} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
         <p>{[email ?? "Entre para usar", plan && `plano ${plan}`, !id && "a do seu terminal"].filter(Boolean).join(" · ")}</p>
+        {inUse && <p title={inUse}>Escolhida em {inUse}</p>}
         <Meter name="Sessão" limit={session} />
         <Meter name="Semana" limit={week} />
       </div>
       {!email ? <button className="quiet" disabled={busy} onClick={signIn}>Entrar</button>
         : accounts.length > 1 && (
-          <button className="quiet" role="radio" aria-checked={id === chosen} title="Conta com que as novas conversas começam" onClick={() => actions.setAccount(id)}>{id === chosen ? "Novas conversas" : "Usar nas novas"}</button>
+          <button className="quiet" role="radio" aria-checked={id === chosen} title="Conta dos projetos que ainda não têm uma escolhida" onClick={() => actions.setAccount(id)}>{id === chosen ? "Padrão" : "Usar como padrão"}</button>
         )}
       {id ? <button className="tool" aria-label={`Remover ${name}`} title="Remover conta" disabled={busy} onClick={remove}><CloseIcon /></button> : <span className="tool" />}
     </li>
@@ -121,7 +123,7 @@ export function AccountsContent({ login }: { login?: string }) {
   return (
     <>
       <h1>Contas do Claude</h1>
-      <p>Cada conversa usa uma conta, e você pode trocar no meio dela. O histórico, as skills e as configurações são os mesmos em todas.</p>
+      <p>Cada conversa usa uma conta, e você pode trocar no meio dela. Cada projeto lembra a que você escolheu na tela inicial dele. O histórico, as skills e as configurações são os mesmos em todas.</p>
       <ul>{accounts.map((a) => <Row key={a.id} account={a} busy={busy} signIn={() => void signIn(a.id)} />)}</ul>
       {error && <p className="notice" data-error role="alert">{error}</p>}
       {busy ? (

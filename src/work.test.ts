@@ -8,7 +8,7 @@ const invoke = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke, Channel: class {} }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
-const { actions, currentPane, currentProject, currentRoot, getState, idleTasks } = await import("./store");
+const { accountOf, actions, currentPane, currentProject, currentRoot, getState, idleTasks, refreshAccounts } = await import("./store");
 
 const work = { path: "/copies/x", branch: "cais/x" };
 let ready = true;
@@ -78,4 +78,26 @@ test("discarding asks first", async () => {
   await settled();
   expect(removals()).toMatchObject([{ force: true }]);
   expect(currentPane()).toBeNull();
+});
+
+test("each project remembers its account", async () => {
+  const [loja] = getState().projects;
+  actions.addProject("/site");
+  const site = currentProject()!;
+  const started = (id: string) => (actions.newTab("claude", {}, undefined, id), getState().projects.find((p) => p.id === id)!.tabs.at(-1)!.root);
+  actions.setAccount("casa");
+  actions.updateProject(loja.id, { account: "agencia" });
+  expect(started(loja.id)).toMatchObject({ account: "agencia" });
+  expect(started(site.id)).toMatchObject({ account: "casa" });
+  // The login of the terminal can be chosen too, over the default
+  actions.updateProject(site.id, { account: "" });
+  expect((started(site.id) as any).account).toBeUndefined();
+
+  const as = (...ids: string[]) => invoke.mockImplementation(async (c: string) => (c === "accounts" ? ids.map((id) => ({ id })) : null));
+  as("", "casa");
+  await refreshAccounts();
+  expect(getState().projects.map((p) => accountOf(p))).toEqual(["casa", ""]);
+  as("");
+  await refreshAccounts();
+  expect(getState().account).toBeUndefined();
 });

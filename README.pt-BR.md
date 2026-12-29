@@ -81,6 +81,7 @@ Projetos e abas ficam em `~/Library/Application Support/dev.cais.terminal/state.
 Para usar mais de uma conta, abra `⌘P` e escolha **Contas do Claude**. Você entra uma vez em cada uma e depois troca pelo nome
 que aparece ao lado do modelo, sem perder a conversa. Quando o limite de uma acaba, o Cais oferece continuar com outra; ele nunca troca sozinho.
 
+- Cada projeto lembra a conta escolhida na tela inicial dele. Os outros usam a conta padrão, que você define em **Contas do Claude**.
 - Cada conta a mais fica numa pasta em `~/.cais/accounts`, com login próprio, feito e guardado pelo próprio Claude Code.
   Conversas, skills, plugins e configurações são os mesmos do `~/.claude`. No Windows, arquivos soltos como o `settings.json` são copiados quando a conversa abre.
 - A primeira mensagem depois da troca relê a conversa inteira, então gasta mais do limite da conta nova.

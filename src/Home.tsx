@@ -9,7 +9,7 @@ import { AgentIcon, ClaudeIcon, CloseIcon, CopiesIcon, OpenCodeIcon, ShellIcon }
 import type { Work } from "./layout";
 import { SkyContext } from "./sky";
 import { ringed } from "./stars";
-import { actions, bodyOf, idleTasks, panesOf, type Project, useStore } from "./store";
+import { accountOf, actions, bodyOf, idleTasks, panesOf, type Project, useStore } from "./store";
 import { Verse } from "./Verse";
 import { fromHome, keys } from "./platform";
 
@@ -67,7 +67,7 @@ export function Welcome() {
 }
 
 function Start({ project }: { project: Project }) {
-  const { overlay, agent, branches, account, accounts } = useStore();
+  const { overlay, agent, branches, accounts } = useStore();
   const opencode = agent === "opencode";
   const [shell, setShell] = useState(false);
   const [apart, setApart] = useState(false);
@@ -111,7 +111,7 @@ function Start({ project }: { project: Project }) {
         </button>
       )}
       <span className="where" role={copying ? "status" : undefined}>{copying ? "Criando a cópia" : separate ? `a partir de ${branch}` : shell || opencode || accounts.length < 2 ? fromHome(project.path) : ""}</span>
-      {!shell && !opencode && <AccountChoice label="Conta das novas conversas" value={account} onChange={actions.setAccount} />}
+      {!shell && !opencode && <AccountChoice label="Conta das novas conversas deste projeto" value={accountOf(project)} onChange={(account) => actions.updateProject(project.id, { account })} />}
     </Composer>
   );
 }

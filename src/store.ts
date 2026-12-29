@@ -15,7 +15,7 @@ import { nameOf } from "./platform";
 export type Tab = { id: string; root: Node; active: string };
 /** What Cais remembers about a copy. That it exists, and what is in it, git tells. */
 export type Task = Work & { title?: string; session?: string; agent?: Pane["agent"] };
-export type Project = { id: string; path: string; name: string; corona: number; /** What is in its sky; Saturn when not chosen. */ body?: Body; tabs: Tab[]; activeTab: string | null; /** Agents may run here without asking first. */ trusted?: boolean; /** Last address seen in the preview. */ preview?: string; tasks?: Task[] };
+export type Project = { id: string; path: string; name: string; corona: number; /** What is in its sky; Saturn when not chosen. */ body?: Body; tabs: Tab[]; activeTab: string | null; /** Agents may run here without asking first. */ trusted?: boolean; /** Who its new conversations are signed in as, once chosen; "" is the login of the user's terminal. */ account?: string; /** Last address seen in the preview. */ preview?: string; tasks?: Task[] };
 export type Info = { process?: string; busy: boolean; cwd?: string; status?: string; session?: string };
 export type Activity = "waiting" | "working" | "done" | null;
 export type City = { name: string; region: string; latitude: number; longitude: number };
@@ -82,7 +82,7 @@ export type State = {
   agent: Agent;
   /** Last model picked in opencode, which does not remember it between conversations. */
   opencodeModel?: string;
-  /** Who new conversations with Claude are signed in as; see accounts.ts. */
+  /** Who new conversations with Claude are signed in as, in projects that have not chosen; see accounts.ts. */
   account?: string;
   accountNames: Record<string, string>;
   /** Share of the window the side panel takes. */
@@ -224,6 +224,7 @@ export function activity(panes: Pane[], s = state): Activity {
 }
 
 export const bodyOf = (project: Project | null | undefined): Body => project?.body ?? "saturn";
+export const accountOf = (project: Project | null | undefined, s = state): string => project?.account ?? s.account ?? "";
 export const agentOf = (pane: Pane): Agent => pane.agent ?? "claude";
 
 export function paneTitle(pane: Pane, project: Project, s = state): string {
@@ -235,7 +236,7 @@ export function paneTitle(pane: Pane, project: Project, s = state): string {
 }
 
 const makePane = (kind: Pane["kind"], extra: Partial<Pane> = {}): Pane => ({
-  type: "pane", id: uid(), kind, ...(kind === "claude" && !extra.agent ? { session: uid(), account: state.account } : {}), ...extra,
+  type: "pane", id: uid(), kind, ...(kind === "claude" && !extra.agent ? { session: uid() } : {}), ...extra,
 });
 
 async function dropPanes(panes: Pane[]) {
@@ -352,7 +353,7 @@ export const actions = {
     actions.restyle();
   },
   setAgent: (agent: Agent) => set({ agent }),
-  /** For new conversations. */
+  /** For new conversations, in the projects that have not chosen. */
   setAccount: (account: string) => set({ account: account || undefined }),
   nameAccount(id: string, name: string) {
     const { [id]: _, ...accountNames } = state.accountNames;
@@ -384,7 +385,6 @@ export const actions = {
       patchPane(pane.id, { account: undefined, moved: true });
       chats.get(pane.id)?.signIn("");
     }
-    if (state.account === id) set({ account: undefined });
     await invoke("account_remove", { id });
     actions.nameAccount(id, "");
     await refreshAccounts();
@@ -418,7 +418,7 @@ export const actions = {
     markSeen();
     void refreshChanges();
   },
-  updateProject(id: string, patch: Partial<Pick<Project, "name" | "corona" | "body" | "trusted" | "preview">>) {
+  updateProject(id: string, patch: Partial<Pick<Project, "name" | "corona" | "body" | "trusted" | "preview" | "account">>) {
     setProject(id, (p) => ({ ...p, ...patch }));
     if (patch.corona !== undefined) actions.restyle();
   },
@@ -460,7 +460,7 @@ export const actions = {
   newTab(kind: Pane["kind"], extra?: Partial<Pane>, first?: Draft, into = state.activeProject, behind = false): string | undefined {
     const project = state.projects.find((p) => p.id === into);
     if (!project) return void set({ overlay: { type: "palette" } });
-    const pane = makePane(kind, extra);
+    const pane = makePane(kind, { ...(kind === "claude" && extra?.agent !== "opencode" ? { account: accountOf(project) || undefined } : {}), ...extra });
     if (first) firstInput.set(pane.id, first);
     const tab: Tab = { id: uid(), root: pane, active: pane.id };
     setProject(project.id, (p) => ({ ...p, tabs: [...p.tabs, tab], activeTab: behind ? p.activeTab : tab.id }));
@@ -618,7 +618,12 @@ export const actions = {
 
 export async function refreshAccounts() {
   const accounts = await invoke<Account[]>("accounts");
-  set({ accounts, ...(state.account && !accounts.some((a) => a.id === state.account) ? { account: undefined } : {}) });
+  const gone = (id?: string) => !!id && !accounts.some((a) => a.id === id);
+  set({
+    accounts,
+    ...(gone(state.account) ? { account: undefined } : {}),
+    ...(state.projects.some((p) => gone(p.account)) ? { projects: state.projects.map((p) => (gone(p.account) ? { ...p, account: undefined } : p)) } : {}),
+  });
 }
 
 async function refreshBranches() {
