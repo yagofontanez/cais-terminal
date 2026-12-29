@@ -17,6 +17,8 @@ A macOS and Windows terminal for working on many projects in one window, with Cl
 - Each project has its own sky: Saturn, the Moon, Jupiter or a black hole, drawn live in its color
 - Open conversations run along the rings, and each finished one leaves a star: every project draws its own constellation
 - The galaxy: zoom out and every project is a planet, larger the more you use it; click one to fly to it
+- The city of the code: land on the planet and the project is a city, with folders as districts and files as buildings, taller the bigger they are; lights show where an agent is working, and a click opens the file
+- A report of what was done: your commits and conversations of a period become a text without technical terms, ready to send
 - The agents' radio: a voice says who finished or needs you, and you answer by voice without looking
 - Hold the right ⌥ key and speak: your words become the message, recognized on your Mac
 - Line up the next messages while the agent works
@@ -79,6 +81,7 @@ On Windows, ⌘ with a letter is Ctrl+Shift, and with anything else it is Ctrl. 
 | ⌘E | Site preview |
 | ⌘I | Missions |
 | ⌘R, or pinch on the start screen | Galaxy; Esc goes back |
+| ⌘., or pinch in on the start screen | City of the code; Esc goes back |
 | ⌘U | Usage and cost |
 | ⌘↵ | Send now instead of queuing, while the agent works |
 | Hold right ⌥ | Dictate the message, or answer the radio; Esc cancels |
@@ -193,6 +196,8 @@ calculated. Lyrics and weather use the internet, only once you turn them on: lyr
 | `src-tauri/src/point.js`, `src/point.ts` | Pointing at an element of the site |
 | `src/stars.ts`, `src/Heavens.tsx` | Conversations in orbit and constellations |
 | `src/galaxy.ts`, `src/GalaxyView.tsx` | The galaxy: where each planet goes and its size |
+| `src/town.ts`, `src/skyline.ts`, `src/TownView.tsx`, `src-tauri/src/town.rs` | The city of the code: its plan, how it is drawn, clicks and files |
+| `src/report.ts`, `src/period.ts`, `src/ReportDialog.tsx`, `src-tauri/src/report.rs` | The report of what was done |
 | `src-tauri/src/radio.rs`, `src/onair.ts`, `src/spoken.ts`, `src/RadioBar.tsx` | The agents' radio |
 | `src-tauri/src/tray.rs`, `src/tray.ts` | Menu bar |
 | `src-tauri/src/usage.rs`, `src/UsageDialog.tsx` | Usage and cost |

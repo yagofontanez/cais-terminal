@@ -191,9 +191,9 @@ fn matching_theme(chosen: Option<&str>, light: bool) -> Option<String> {
 
 #[derive(Serialize)]
 pub struct Conversation {
-    id: String,
-    title: String,
-    modified: u64,
+    pub id: String,
+    pub title: String,
+    pub modified: u64,
 }
 
 impl Conversation {

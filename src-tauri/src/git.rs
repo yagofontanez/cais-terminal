@@ -372,7 +372,7 @@ pub fn git_restore(root: String, patch: String) -> Result<(), String> {
 }
 
 /// Commits made here have one author: the user.
-fn clean(message: &str) -> String {
+pub fn clean(message: &str) -> String {
     let kept: Vec<&str> = message
         .lines()
         .filter(|l| {
@@ -406,7 +406,7 @@ pub fn git_push(root: String) -> Result<(), String> {
     full(&root, &["push", "-u", remote, "HEAD"], None).map(drop)
 }
 
-fn cut(text: &str, max: usize) -> &str {
+pub fn cut(text: &str, max: usize) -> &str {
     let mut end = max.min(text.len());
     while !text.is_char_boundary(end) {
         end -= 1;
@@ -476,6 +476,16 @@ fn write_with_opencode(dir: &Path, prompt: &str, model: Option<&str>) -> Result<
     Ok(events.iter().filter(|e| e["type"] == "text").filter_map(|e| e["part"]["text"].as_str()).collect())
 }
 
+/// A text by the agent, which sees only the prompt.
+pub fn ask(prompt: &str, opencode: bool, model: Option<&str>) -> Result<String, String> {
+    let dir = std::env::temp_dir().join("cais-message");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let dir = system::real(dir).map_err(|e| e.to_string())?;
+    let said = if opencode { write_with_opencode(&dir, prompt, model) } else { write_with_claude(&dir, prompt) }?;
+    let text = clean(said.trim().trim_matches('`'));
+    if text.is_empty() { Err("O agente não escreveu nada. Tente de novo.".into()) } else { Ok(text) }
+}
+
 /// Asks the agent for a message, in the style of the ones already in the repository.
 #[tauri::command(async)]
 pub fn git_message(root: String, all: bool, opencode: bool, model: Option<String>) -> Result<String, String> {
@@ -483,12 +493,7 @@ pub fn git_message(root: String, all: bool, opencode: bool, model: Option<String
     let recent = look(&root, &["log", "-12", "--no-merges", "--format=%B%x00"]).unwrap_or_default();
     let recent: Vec<String> = recent.split('\0').map(clean).filter(|m| !m.is_empty()).collect();
     let prompt = prompt(&review, all, cut(&recent.join("\n---\n"), 6_000));
-    let dir = std::env::temp_dir().join("cais-message");
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let dir = system::real(dir).map_err(|e| e.to_string())?;
-    let said = if opencode { write_with_opencode(&dir, &prompt, model.as_deref()) } else { write_with_claude(&dir, &prompt) }?;
-    let message = clean(said.trim().trim_matches('`'));
-    if message.is_empty() { Err("O agente não escreveu nada. Tente de novo.".into()) } else { Ok(message) }
+    ask(&prompt, opencode, model.as_deref())
 }
 
 #[cfg(test)]

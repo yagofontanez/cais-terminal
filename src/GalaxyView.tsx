@@ -4,7 +4,8 @@ import { ago } from "./Home";
 import { amount } from "./money";
 import { mac } from "./platform";
 import { planets } from "./stars";
-import { actions, activity, currentTheme, getState, panesOf, type Project, type Total, useStore } from "./store";
+import { townZoom } from "./TownView";
+import { actions, activity, currentProject, currentTab, currentTheme, getState, panesOf, type Project, type Total, useStore } from "./store";
 import { accentOf, corona } from "./theme";
 
 /** How much each project was used, copies included. Read in the background, one at a time, before anyone asks to see it. */
@@ -32,16 +33,24 @@ export function useTotals() {
 }
 
 type Gesture = UIEvent & { scale: number };
-/** Two fingers apart or together go in and out of the galaxy, towards the project under the pointer. */
+/** Two fingers apart or together go in and out: the galaxy, the project under the pointer, and its city. */
 export function usePinch() {
   useEffect(() => {
     let done = false;
     let grown = 0;
     let last = 0;
     let over: Element | null = null;
+    let before = 1;
     const zoom = (scale: number) => {
-      const { galaxy, overlay } = getState();
+      const { galaxy, town, overlay } = getState();
       if (done || overlay) return;
+      if (town) {
+        const farther = townZoom.by?.(before / scale) ?? true;
+        before = scale;
+        if (!farther && scale < 0.72) (done = true), actions.town(false);
+        return;
+      }
+      if (!galaxy && scale > 1.35 && currentProject() && !currentTab()) return (done = true), actions.town(true);
       if (!galaxy && scale < 0.72) (done = true), actions.galaxy(true);
       if (!galaxy || scale < 1.35) return;
       done = true;
@@ -50,13 +59,13 @@ export function usePinch() {
       else actions.galaxy(false);
     };
     const point = (e: PointerEvent) => void (over = e.target as Element);
-    const begin = (e: Event) => (e.preventDefault(), (done = false));
+    const begin = (e: Event) => (e.preventDefault(), (done = false), (before = 1));
     const change = (e: Event) => (e.preventDefault(), zoom((e as Gesture).scale));
     // Elsewhere a pinch arrives as the wheel with Ctrl
     const wheel = (e: WheelEvent) => {
       if (!e.ctrlKey || (e.target as Element).closest?.("dialog, .terminal")) return;
       e.preventDefault();
-      if (e.timeStamp - last > 350) (grown = 0), (done = false);
+      if (e.timeStamp - last > 350) (grown = 0), (done = false), (before = 1);
       last = e.timeStamp;
       grown -= e.deltaY;
       zoom(Math.exp(grown / 150));

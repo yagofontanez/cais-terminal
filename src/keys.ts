@@ -11,6 +11,7 @@ const browserKey = (e: KeyboardEvent) => !mac && !inTerminal(e) && (/^F[357]$/.t
 /** App shortcuts, caught before the terminal sees them. Returns true when handled. */
 function handle(e: KeyboardEvent): boolean {
   if (e.key === "Escape" && getState().galaxy) return actions.galaxy(false), true;
+  if (e.key === "Escape" && getState().town && !(e.target as Element).closest?.(".town-search")) return getState().town!.file ? actions.townFile(null) : actions.town(false), true;
   if (e.key === "Tab" && e.ctrlKey) return actions.cycleTab(e.shiftKey ? -1 : 1), true;
   if (!command(e)) return false;
 
@@ -55,6 +56,7 @@ function handle(e: KeyboardEvent): boolean {
     j: () => actions.nextAttention(),
     i: () => actions.overlay({ type: "missions" }),
     r: () => actions.galaxy(),
+    ".": () => actions.town(),
     b: () => actions.toggleSidebar(),
     f: () => currentTab() && actions.find(true),
     k: () => terminals.get(currentTab()?.active ?? "")?.term.clear(),

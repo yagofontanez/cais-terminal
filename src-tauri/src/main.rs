@@ -11,8 +11,10 @@ mod preview;
 mod projects;
 mod pty;
 mod radio;
+mod report;
 mod spotify;
 mod system;
+mod town;
 mod tray;
 mod update;
 mod usage;
@@ -165,6 +167,9 @@ fn main() {
             radio::radio_stop,
             radio::radio_key,
             radio::radio_unkey,
+            report::report,
+            town::town,
+            town::file_edit,
             tray::tray_update,
             usage::usage,
             usage::usage_of,

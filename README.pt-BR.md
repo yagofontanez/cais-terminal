@@ -50,6 +50,7 @@ No Windows, ⌘ com uma letra é Ctrl+Shift, e com o resto é Ctrl. Dividir para
 | ⌘E | Prévia do site |
 | ⌘I | Missões |
 | ⌘R, ou pinça na tela inicial | Galáxia; Esc volta |
+| ⌘., ou abrir a pinça na tela inicial | Cidade do código; Esc volta |
 | ⌘U | Uso e custo |
 | ⌘↵ | Enviar agora, sem esperar na fila, enquanto o agente trabalha |
 | Segurar ⌥ direita | Ditar a mensagem ou responder ao rádio; Esc cancela |
@@ -161,6 +162,20 @@ constelação. Clique num corpo ou numa estrela para abrir a conversa.
 `⌘R`, ou o gesto de pinça na tela inicial, afasta a câmera: cada projeto é um planeta, maior conforme os tokens já usados nele.
 Clique em um para voar até ele; Esc volta para onde você estava.
 
+## Cidade do código
+
+`⌘.`, um clique no planeta ou abrir a pinça na tela inicial pousa no projeto. Cada pasta é um bairro e cada arquivo é um prédio,
+mais alto quanto maior. As luzes acendem nos arquivos em que um agente mexeu, com um facho onde ele está agora. Isso vale para as
+conversas desenhadas pelo Cais, não para o agente aberto no terminal.
+
+Clique num prédio para ver o arquivo, chamar um agente para ele ou abrir no editor. Em projetos grandes aparecem os 3.000 maiores
+arquivos; o que o `.gitignore` ignora fica de fora.
+
+## Relatório do que foi feito
+
+Clique direito no projeto, ou `⌘P` e "relatório". Escolha os projetos e o período, e o agente escreve em português, sem termos
+técnicos, a partir dos seus commits e das conversas. Só o agente recebe esse conteúdo, e o texto é seu para corrigir e copiar.
+
 ## Rádio dos agentes
 
 Ligue em **Ambiente**. Quando uma conversa que você não está vendo termina ou espera você, a música abaixa e uma voz avisa.
@@ -253,6 +268,8 @@ sai do disco quando terminam.
 - `src-tauri/src/point.js` e `src/point.ts`: apontar um elemento do site
 - `src/stars.ts` e `src/Heavens.tsx`: conversas em órbita e constelações
 - `src/galaxy.ts` e `src/GalaxyView.tsx`: galáxia
+- `src/town.ts`, `src/skyline.ts`, `src/TownView.tsx` e `src-tauri/src/town.rs`: cidade do código
+- `src/report.ts`, `src/period.ts`, `src/ReportDialog.tsx` e `src-tauri/src/report.rs`: relatório
 - `src-tauri/src/radio.rs`, `src/onair.ts`, `src/spoken.ts` e `src/RadioBar.tsx`: rádio dos agentes
 - `src-tauri/src/tray.rs` e `src/tray.ts`: barra de menus
 - `src-tauri/src/usage.rs` e `src/UsageDialog.tsx`: uso e custo

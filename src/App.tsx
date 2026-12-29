@@ -15,6 +15,7 @@ import { usePulse } from "./pulse";
 import { RadioBar } from "./RadioBar";
 import { Side } from "./Side";
 import { Sidebar } from "./Sidebar";
+import { Town } from "./TownView";
 import { SkyContext, useSky } from "./sky";
 import { activity, bodyOf, currentProject, panesOf, currentTab, currentTheme, useStore } from "./store";
 import { accentOf, corona } from "./theme";
@@ -95,6 +96,7 @@ function Eclipse() {
   const theme = currentTheme(state);
   const body = bodyOf(project);
   const { galaxy, projects, totals } = state;
+  const landed = !!state.town;
   // Up there each planet shows its own; anywhere else the sky tells about all of them
   const doing = activity(galaxy && project ? panesOf(project) : state.projects.flatMap((p) => p.tabs.flatMap((t) => leaves(t.root))), state);
   const left = state.sidebar ? SIDEBAR : 0;
@@ -104,7 +106,7 @@ function Eclipse() {
 
   const playing = useSpotify().state?.status === "playing";
   const visible = useVisible();
-  usePulse(!!state.ambient.pulse && home && visible && playing);
+  usePulse(!!state.ambient.pulse && home && !landed && visible && playing);
 
   useLayoutEffect(() => void (show.current = createEclipse(canvas.current!)), []);
   useLayoutEffect(() => {
@@ -123,6 +125,8 @@ function Eclipse() {
         : null,
       ...(here
         ? { x: left + here.x, y: HEADER + here.y, radius: here.r, light: 1 }
+        : landed
+        ? { x: left + stage.w / 2, y: HEADER + stage.h * 1.7, radius: stage.h * 1.5, light: 1 }
         : home
         ? { x: left + disc.x, y: HEADER + disc.y, radius: disc.r, light: 1 }
         : ringed(body)
@@ -138,21 +142,35 @@ function Eclipse() {
       finished: state.finished,
       moon: body === "moon" ? moon : null,
       // Next to text it would only be in the way, and frozen while nothing moves
-      ...(home && !galaxy ? { rain, clouds, dusk } : { rain: 0, clouds: 0, dusk: 0 }),
-      alive: home || busy,
+      ...(home && !galaxy && !landed ? { rain, clouds, dusk } : { rain: 0, clouds: 0, dusk: 0 }),
+      // The city covers it
+      alive: !landed && (home || busy),
     });
-  }, [w, h, left, home, project?.corona, body, doing, theme, share, state.finished, moon?.angle, moon?.south, rain, clouds, dusk, galaxy, galaxy && projects, galaxy && state.info, galaxy && state.unseen, totals]);
+  }, [w, h, left, home, project?.corona, body, doing, theme, share, state.finished, moon?.angle, moon?.south, rain, clouds, dusk, landed, galaxy, galaxy && projects, galaxy && state.info, galaxy && state.unseen, totals]);
   return <canvas className="eclipse" ref={canvas} aria-hidden />;
 }
 
-/** True while the camera flies from the galaxy to a project, whose screen appears as it arrives. */
-function useLanding(galaxy: boolean) {
-  const [away, setAway] = useState(galaxy);
+/** True while the camera flies from the galaxy or the city to a project, whose screen appears as it arrives. */
+function useLanding(far: boolean) {
+  const [away, setAway] = useState(far);
   useEffect(() => {
-    const timer = setTimeout(() => setAway(galaxy), galaxy ? 0 : 1300);
+    const timer = setTimeout(() => setAway(far), far ? 0 : 1300);
     return () => clearTimeout(timer);
-  }, [galaxy]);
-  return away && !galaxy;
+  }, [far]);
+  return away && !far;
+}
+
+/** The project whose city is in sight, or still fading away. */
+function useTown() {
+  const state = useStore();
+  const here = state.town ? state.activeProject : null;
+  const [last, setLast] = useState(here);
+  useEffect(() => {
+    if (here) return setLast(here);
+    const timer = setTimeout(() => setLast(null), 520);
+    return () => clearTimeout(timer);
+  }, [here]);
+  return state.projects.find((p) => p.id === (here ?? last)) ?? null;
 }
 
 export function App() {
@@ -161,7 +179,8 @@ export function App() {
   const tab = currentTab(state);
   const accent = accentOf(corona(project?.corona ?? 0), currentTheme(state));
   const fullscreen = useFullscreen();
-  const landing = useLanding(state.galaxy);
+  const landing = useLanding(state.galaxy || !!state.town);
+  const town = useTown();
   useFileDrop();
   usePinch();
   useTotals();
@@ -171,15 +190,17 @@ export function App() {
     <SkyContext value={sky}>
     <div className="app" data-sidebar={state.sidebar || undefined} data-fullscreen={fullscreen || !mac || undefined} data-windows={!mac || undefined} style={{ "--sidebar": `${SIDEBAR}px` } as CSSProperties}>
       <Eclipse />
+      <div id="behind" />
       {state.sidebar && <Sidebar />}
       <main>
         <Header />
         <RadioBar />
         <div className="work" data-landing={landing || undefined}>
           <div className="stage">
-            {state.galaxy ? <Galaxy /> : !project ? <Welcome /> : tab ? <Panes key={tab.id} project={project} tab={tab} /> : <ProjectHome key={project.id} project={project} />}
+            {town && <Town key={town.id} project={town} leaving={!state.town} />}
+            {state.town ? null : state.galaxy ? <Galaxy /> : !project ? <Welcome /> : tab ? <Panes key={tab.id} project={project} tab={tab} /> : <ProjectHome key={project.id} project={project} />}
           </div>
-          {project && !state.galaxy && <Side project={project} />}
+          {project && !state.galaxy && !state.town && <Side project={project} />}
         </div>
       </main>
       <Overlays />

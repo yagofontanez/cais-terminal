@@ -120,8 +120,17 @@ export function Heavens({ project, history }: { project: Project; history: Conve
 
   const show = (at: Point, title: string, about: string) => setTip({ ...at, title, about, left: at.x > w / 2 });
   const now = Date.now() / 1000;
+  const disc = discOf(w, h, body);
   return (
     <div className="heavens" ref={layer} data-ringed={ringed(body) || undefined}>
+      <button
+        className="land"
+        aria-label={`Pousar na cidade do código de ${project.name}`}
+        style={{ left: disc.x, top: disc.y, width: disc.r * 1.9, height: disc.r * 1.9 }}
+        onPointerEnter={() => setTip({ x: disc.x, y: disc.y, title: "Pousar", about: "ver a cidade do código", left: false })}
+        onPointerLeave={() => setTip(null)}
+        onClick={() => actions.town(true)}
+      />
       <div className="far" ref={far}>
       <svg aria-hidden>{links.map(([a, b], i) => <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />)}</svg>
       {(history ?? []).map((c) => {

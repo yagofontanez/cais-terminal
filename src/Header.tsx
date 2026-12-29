@@ -3,7 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useMeeting } from "./agenda";
 import { AGENTS } from "./chat";
 import { moving, useDeploys } from "./deploys";
-import { BranchIcon, CallIcon, ChatIcon, ClaudeIcon, CloseIcon, CopiesIcon, DeployIcon, GlobeIcon, HistoryIcon, MissionsIcon, MaximizeIcon, MinimizeIcon, ShellIcon, SidebarIcon, SplitIcon } from "./icons";
+import { BranchIcon, CallIcon, ChatIcon, ClaudeIcon, CloseIcon, CopiesIcon, DeployIcon, GlobeIcon, HistoryIcon, MissionsIcon, MaximizeIcon, MinimizeIcon, ShellIcon, SidebarIcon, SplitIcon, TownIcon } from "./icons";
 import { isChat } from "./layout";
 import { dollars } from "./money";
 import { actions, agentOf, currentPane, currentProject, paneTitle, type Project, rootOf, useStore } from "./store";
@@ -70,6 +70,7 @@ export function Header() {
   const project = currentProject(state);
   const pane = currentPane(state);
   const branch = project && state.branches[rootOf(pane, project)];
+  const away = state.galaxy || !!state.town;
   const toggle = pane && isChat(pane) ? `Abrir no terminal do ${AGENTS[agentOf(pane)]}` : "Voltar para a conversa";
   return (
     <header data-tauri-drag-region>
@@ -79,18 +80,20 @@ export function Header() {
           <div className="crumbs" data-tauri-drag-region>
             <button onClick={() => actions.home()}>{project.name}</button>
             <span aria-hidden>/</span>
-            <strong>{state.galaxy ? "Galáxia" : pane ? paneTitle(pane, project, state) : "Nova conversa"}</strong>
+            <strong>{state.galaxy ? "Galáxia" : state.town ? "Cidade do código" : pane ? paneTitle(pane, project, state) : "Nova conversa"}</strong>
           </div>
           <Agenda />
           <Run />
-          {!state.galaxy && <Deploy project={project} />}
-          {branch && !state.galaxy && (
+          {!away && <Deploy project={project} />}
+          {branch && !away && (
             <button className="branch" data-copy={!!pane?.work || undefined} aria-pressed={state.side === "review"} title={pane?.work ? keys("Revisar e juntar esta cópia (⌘G)") : keys("Revisar mudanças (⌘G)")} onClick={() => actions.side("review")}>
               {pane?.work ? <CopiesIcon /> : <BranchIcon />} <span>{pane?.work ? branch.replace(/^cais\//, "") : branch}</span>
               {state.changes > 0 && <b aria-label={state.changes === 1 ? "1 arquivo alterado" : `${state.changes} arquivos alterados`}>{state.changes}</b>}
             </button>
           )}
           {!state.galaxy && <div className="tools">
+            <button className="tool" aria-label="Cidade do código" title={keys("Cidade do código (⌘.)")} aria-pressed={!!state.town} onClick={() => actions.town()}><TownIcon /></button>
+            {!away && <>
             {pane?.kind === "claude" && (
               <button className="tool" aria-label={toggle} title={toggle} onClick={() => actions.toggleView()}><ChatIcon /></button>
             )}
@@ -99,6 +102,7 @@ export function Header() {
             <button className="tool" aria-label="Novo terminal" title={keys("Novo terminal (⌘T)")} onClick={() => actions.newTab("shell")}><ShellIcon /></button>
             <button className="tool" aria-label="Dividir" title={keys("Dividir (⌘D)")} onClick={() => actions.split("row")}><SplitIcon /></button>
             <button className="tool" aria-label="Conversas anteriores" title={keys("Conversas anteriores (⌘Y)")} onClick={() => actions.overlay({ type: "history" })}><HistoryIcon /></button>
+            </>}
           </div>}
         </>
       )}

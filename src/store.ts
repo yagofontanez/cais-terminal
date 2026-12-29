@@ -55,6 +55,7 @@ export type MissionPlan = { /** In dollars, for the whole run. */ limit: number;
 export type MissionRun = MissionPlan & { spent: number; done: number; failed: number; /** Waiting for the plan's limit to reset, in milliseconds. */ until?: number };
 export type Overlay =
   | { type: "missions" }
+  | { type: "report"; project?: string }
   | { type: "palette" }
   | { type: "history" }
   | { type: "appearance" }
@@ -108,12 +109,14 @@ export type State = {
   outcome: string | null;
   /** Seeing every project at once, from far away. */
   galaxy: boolean;
+  /** Walking through the code of the current project, maybe with a file open. */
+  town: { file: { path: string; root: string } | null } | null;
   totals: Record<string, Total>;
 };
 
 let state: State = {
   ready: false, projects: [], activeProject: null, sidebar: true, fontSize: 13, theme: "eclipse", agent: "claude", sideWidth: 0.46, ambient: { moon: true, agenda: false, sound: "rain", volume: 0.5 }, music: [], missions: [], missionPlan: { limit: 5, atOnce: 2, mode: "auto" },
-  info: {}, unseen: {}, branches: {}, overlay: null, finding: false, side: null, changes: 0, finished: 0, changed: {}, fallen: {}, update: "none", run: null, outcome: null, galaxy: false, totals: {},
+  info: {}, unseen: {}, branches: {}, overlay: null, finding: false, side: null, changes: 0, finished: 0, changed: {}, fallen: {}, update: "none", run: null, outcome: null, galaxy: false, town: null, totals: {},
 };
 /** Waiting for its pane to start; see newTab. */
 export const firstInput = new Map<string, Draft>();
@@ -154,9 +157,9 @@ function applyTheme() {
 const uid = () => crypto.randomUUID();
 
 export const currentProject = (s = state) => s.projects.find((p) => p.id === s.activeProject) ?? null;
-/** None on the start screen, nor in the galaxy, where no conversation is in sight. */
+/** None on the start screen, nor in the galaxy or the city, where no conversation is in sight. */
 export const currentTab = (s = state) => {
-  if (s.galaxy) return null;
+  if (s.galaxy || s.town) return null;
   const project = currentProject(s);
   return project?.tabs.find((t) => t.id === project.activeTab) ?? null;
 };
@@ -305,7 +308,7 @@ export const actions = {
   overlay: (overlay: Overlay) => set({ overlay, finding: false }),
   find: (finding: boolean) => set({ finding }),
   /** Opens a side panel, or closes it if it is the one open. */
-  side: (side: State["side"]) => set({ side: side === state.side || state.galaxy || !currentProject() ? null : side }),
+  side: (side: State["side"]) => set({ side: side === state.side || state.galaxy || state.town || !currentProject() ? null : side }),
   resizeSide: (width: number) => set({ sideWidth: Math.min(0.72, Math.max(0.28, width)) }),
   setChanges: (changes: number) => changes !== state.changes && set({ changes }),
   /** Newest first; adding one again brings what changed in it. */
@@ -325,9 +328,16 @@ export const actions = {
   galaxy(on = !state.galaxy) {
     if (on === state.galaxy || (on && !state.projects.length)) return;
     // It looks from one of them, so there has to be one
-    set({ galaxy: on, finding: false, activeProject: state.activeProject ?? state.projects[0]?.id ?? null, ...(on ? { side: null } : {}) });
+    set({ galaxy: on, town: null, finding: false, activeProject: state.activeProject ?? state.projects[0]?.id ?? null, ...(on ? { side: null } : {}) });
     if (!on) markSeen();
   },
+  /** Down to the city of the current project, or back up to where the user was. */
+  town(on = !state.town) {
+    if (on === !!state.town || (on && !currentProject())) return;
+    set({ town: on ? { file: null } : null, galaxy: false, finding: false, ...(on ? { side: null } : {}) });
+    if (!on) markSeen();
+  },
+  townFile: (file: { path: string; root: string } | null) => state.town && set({ town: { file } }),
   toggleSidebar: () => set({ sidebar: !state.sidebar }),
 
   zoom(delta: number) {
@@ -353,7 +363,7 @@ export const actions = {
     const uses = (i: number) => state.projects.filter((p) => p.corona === i).length;
     const corona = CORONAS.map((_, i) => i).sort((a, b) => uses(a) - uses(b))[0];
     const project: Project = { id: uid(), path, name: nameOf(path), corona, tabs: [], activeTab: null };
-    set({ projects: [...state.projects, project], activeProject: project.id, galaxy: false });
+    set({ projects: [...state.projects, project], activeProject: project.id, galaxy: false, town: null });
     void refreshBranches();
   },
   async pickFolder() {
@@ -361,7 +371,7 @@ export const actions = {
     if (path) actions.addProject(path);
   },
   selectProject(id: string) {
-    set({ activeProject: id, finding: false, galaxy: false });
+    set({ activeProject: id, finding: false, galaxy: false, town: null });
     markSeen();
     void refreshChanges();
   },
@@ -387,7 +397,7 @@ export const actions = {
       const index = state.projects.findIndex((p) => p.id === id);
       const projects = state.projects.filter((p) => p.id !== id);
       const next = projects[Math.min(index, projects.length - 1)]?.id ?? null;
-      set({ projects, activeProject: state.activeProject === id ? next : state.activeProject, missions: state.missions.filter((m) => m.project !== id), ...(projects.length ? {} : { galaxy: false }) });
+      set({ projects, activeProject: state.activeProject === id ? next : state.activeProject, missions: state.missions.filter((m) => m.project !== id), ...(projects.length ? {} : { galaxy: false }), ...(state.activeProject === id ? { town: null } : {}) });
       void dropPanes(panes);
     };
     if (body) set({ overlay: { type: "confirm", title: `Remover ${project.name} da lista?`, body, action: "Remover projeto", run: () => guard(panes, "Remover projeto", remove) } });
@@ -398,7 +408,7 @@ export const actions = {
   home(id = state.activeProject) {
     if (!id) return set({ overlay: { type: "palette" } });
     setProject(id, (p) => ({ ...p, activeTab: null }));
-    set({ activeProject: id, finding: false, galaxy: false });
+    set({ activeProject: id, finding: false, galaxy: false, town: null });
   },
   /**
    * `first` is a message for Claude or a command for the shell. It is never saved, so it runs once.
@@ -411,7 +421,7 @@ export const actions = {
     if (first) firstInput.set(pane.id, first);
     const tab: Tab = { id: uid(), root: pane, active: pane.id };
     setProject(project.id, (p) => ({ ...p, tabs: [...p.tabs, tab], activeTab: behind ? p.activeTab : tab.id }));
-    if (!behind && state.galaxy) set({ galaxy: false });
+    if (!behind && (state.galaxy || state.town)) set({ galaxy: false, town: null });
     return pane.id;
   },
   /** Starts a conversation in a copy of the project, made from its last commit. */
@@ -474,7 +484,7 @@ export const actions = {
     const project = state.projects.find((p) => p.tabs.some((t) => t.id === id));
     if (!project) return;
     setProject(project.id, (p) => ({ ...p, activeTab: id }));
-    set({ activeProject: project.id, finding: false, galaxy: false });
+    set({ activeProject: project.id, finding: false, galaxy: false, town: null });
     markSeen();
     void refreshChanges();
   },

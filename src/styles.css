@@ -626,6 +626,50 @@ main > header { container: top / inline-size; }
 @keyframes named { from { opacity: 0; translate: 0 -6px; } }
 @media (prefers-reduced-motion: reduce) { .galaxy span, .work[data-landing] .stage > * { animation: none; } }
 
+/* The city of the code: drawn behind the whole window, with names and controls over the stage */
+#behind { display: contents; }
+.skyline { position: absolute; inset: 0; width: 100%; height: 100%; animation: arrive 0.7s 0.45s ease-out both; transition: opacity 0.45s; }
+.skyline[data-leaving], .skyline[data-empty] { opacity: 0; animation: none; }
+@keyframes arrive { from { opacity: 0; } }
+.town { position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none; animation: arrive 0.5s 1.3s ease-out both; }
+.town:active { cursor: grabbing; }
+.town[data-over] { cursor: pointer; }
+.town[hidden] { display: none; }
+.town-sign { position: absolute; left: 0; top: 0; width: 0; height: 0; transition: opacity 0.2s; }
+.town-sign span { position: absolute; translate: -50% 4px; padding: 2px 8px; border-radius: 7px; background: color-mix(in srgb, var(--canvas) 72%, transparent); color: var(--text); font-size: 12px; font-weight: 550; white-space: nowrap; }
+.town-sign:not([data-depth="1"]) span { font-weight: 400; color: var(--muted); }
+.town-sign:hover span { background: var(--accent); color: var(--ink); }
+.town-sign[data-hidden] { opacity: 0; pointer-events: none; }
+.town-tip { position: absolute; z-index: 1; left: 0; top: 0; display: grid; justify-items: center; width: max-content; padding: 6px 11px; border-radius: 10px; background: var(--raise); box-shadow: 0 10px 30px var(--shadow); translate: -50% -100%; pointer-events: none; }
+.town-agent { position: absolute; z-index: 1; left: 0; top: 0; width: 0; height: 0; }
+.town-tip b, .town-tip small { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.town-tip b { font-weight: 550; }
+.town-tip small { font-size: 12px; color: var(--muted); }
+.town-agent span { position: absolute; translate: -50% -50%; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px 0 8px; border-radius: 14px; background: var(--accent); color: var(--ink); font-weight: 550; white-space: nowrap; box-shadow: 0 6px 24px color-mix(in srgb, var(--accent) 45%, transparent); }
+.town-search { position: absolute; z-index: 2; left: 18px; top: 10px; width: min(250px, 42%); border: 1px solid var(--border); border-radius: 13px; background: color-mix(in srgb, var(--raise) 88%, transparent); cursor: default; }
+.town-search:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.town-search label { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; color: var(--faint); }
+.town-search input { flex: 1; min-width: 0; color: var(--text); }
+.town-search ul { margin: 0; padding: 0 5px 5px; list-style: none; }
+.town-search li button { display: grid; gap: 0; width: 100%; padding: 5px 8px; border-radius: 9px; }
+.town-search li button:hover, .town-search li:first-child button { background: var(--hover); }
+.town-search li span, .town-search li small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.town-search li small { font-size: 12px; color: var(--faint); }
+.town-search li p { padding: 5px 8px; color: var(--muted); }
+.town-help { position: absolute; left: 50%; bottom: 14px; translate: -50% 0; max-width: calc(100% - 36px); padding: 4px 12px; border-radius: 10px; background: color-mix(in srgb, var(--canvas) 72%, transparent); font-size: 12px; text-align: center; color: var(--muted); pointer-events: none; }
+.town-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; }
+.town-file { position: absolute; z-index: 3; right: 12px; top: 4px; bottom: 12px; width: min(560px, calc(100% - 24px)); display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 16px; background: var(--raise); box-shadow: 0 20px 60px var(--shadow); cursor: default; overflow: hidden; animation: arrive 0.2s ease-out; }
+.town-file-top { display: flex; align-items: center; gap: 2px; padding: 10px 10px 10px 18px; border-bottom: 1px solid var(--line); }
+.town-file-top > div { flex: 1; min-width: 0; display: grid; padding-right: 8px; }
+.town-file-top strong, .town-file-top small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.town-file-top strong { font-size: 14px; font-weight: 550; }
+.town-file-top small { font-size: 12px; color: var(--muted); }
+.town-file > p { padding: 10px 18px; color: var(--muted); }
+.town-file pre { flex: 1; min-height: 0; overflow: auto; padding: 14px 18px; font: 400 12px/1.65 "Geist Mono Variable", ui-monospace, monospace; tab-size: 2; user-select: text; cursor: text; }
+.town-file img { min-height: 0; max-width: 100%; margin: auto; padding: 18px; object-fit: contain; }
+.land { position: absolute; translate: -50% -50%; border-radius: 50%; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .skyline, .town, .town-file { animation: none; transition: none; } }
+
 /* Conversation: written over the scene, held together by one column */
 .glass[data-chat] { padding: 0; }
 .chat { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; font-size: var(--size); line-height: 1.62; user-select: text; cursor: auto; }
@@ -1085,6 +1129,28 @@ dialog::backdrop { background: var(--shade); }
   .missions > h1 + p, .missions .quiet { display: none; }
   .mission-new { margin-top: 10px; }
 }
+
+.report { margin: 7vh auto auto; width: min(660px, calc(100vw - 40px)); max-height: 86vh; border-radius: 18px; background: var(--raise); }
+.report[open] { display: flex; flex-direction: column; }
+.report > * { flex: none; margin-inline: 24px; }
+.report > h1 { margin-top: 22px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.report > p { margin-top: 4px; color: var(--muted); }
+.report > .modes { align-self: flex-start; max-width: calc(100% - 48px); margin-top: 12px; flex-wrap: wrap; }
+.report-of { display: flex; flex-wrap: wrap; gap: 6px; max-height: 118px; margin-top: 16px; overflow-y: auto; scrollbar-width: none; }
+.report-of button { gap: 6px; height: 32px; padding: 0 12px 0 7px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); }
+.report-of button:hover { background: var(--hover); }
+.report-of button[aria-pressed="true"] { border-color: var(--c); color: var(--text); background: color-mix(in srgb, var(--c) 12%, transparent); }
+.report-of .planet { flex: none; width: 20px; height: 20px; }
+.report-of span { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.report textarea { flex: 0 1 auto; min-height: 150px; height: 360px; margin-top: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; font-size: 14px; line-height: 1.6; resize: none; }
+.report textarea:focus { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.report-go { display: flex; align-items: center; gap: 8px; margin-block: 14px 20px; }
+.report-go span { flex: 1; min-width: 0; padding-right: 10px; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.report-go span[data-failed] { color: var(--cut); }
+.report-go button { flex: none; height: 36px; padding: 0 16px; border-radius: 10px; background: color-mix(in srgb, var(--tint) 14%, var(--raise)); font-weight: 550; }
+.report-go .primary { background: var(--accent); color: var(--ink); }
+.report-go button:disabled { opacity: 0.45; }
+.report-go button:focus-visible { outline-color: var(--text); outline-offset: 2px; }
 
 .confirm { margin: 26vh auto auto; width: min(410px, calc(100vw - 40px)); padding: 24px; border-radius: 18px; }
 .confirm h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
