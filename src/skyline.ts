@@ -17,18 +17,40 @@ void main() {
   gl_Position = vec4(dot(to, right) * frame.x + frame.z * far, dot(to, up) * frame.y + frame.w * far, far - 0.2, far);
 }`;
 
+/** The ground far away takes the color of the air in front of it, eclipse included, so no line is seen where it meets the sky. */
+const AIR = `
+uniform vec3 fire, halo, rim, canvas, tint, top; uniform float day, turn;
+float dice(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
+vec3 earth() { return mix(mix(canvas, halo, 0.18), mix(canvas, tint, 0.1), day); }
+const float SIZE = 0.1;
+float sunward(vec3 way) {
+  // Always ahead of where the camera first looks from
+  vec3 there = normalize(vec3(-sin(turn - 0.2), 0.068, -cos(turn - 0.2)));
+  return acos(clamp(dot(way, there), -1.0, 1.0));
+}
+vec3 air(vec3 way) {
+  float high = way.y, from = sunward(way) - SIZE, away = max(from, 0.0);
+  vec3 c = mix(earth(), top, smoothstep(0.0, 0.5, high)) + fire * mix(0.13, 0.03, day) * exp(-abs(high) * 8.0);
+  float crown = exp(-away * 9.0) * 0.42 * (high < 0.0 ? exp(high * 9.0) : 1.0);
+  float edge = exp(-away * 90.0);
+  c = mix(c + fire * crown + mix(fire, rim, edge * 0.7) * edge * 0.85, mix(c, fire, crown * 0.55 + edge * 0.4), day);
+  return mix(c, mix(canvas * 0.55, canvas, day), 1.0 - smoothstep(-0.002, 0.001, from));
+}
+// Dark gradients show their steps without it
+float grain() { return (dice(gl_FragCoord.xy * 0.013) - 0.5) / 128.0; }`;
+
 const FRAGMENT = `#version 300 es
 precision highp float;
 in vec3 spot; in vec3 side; in vec2 on; in vec4 what; in vec2 glow;
-uniform vec3 eye, middle, fire, halo, rim, accent, canvas, raise, tint, haze;
-uniform float day, reach, time, hover, asked;
+uniform vec3 eye, middle, accent, raise;
+uniform float reach, time, hover, asked;
 out vec4 color;
-float dice(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
+${AIR}
 void main() {
   vec3 c;
   float shade = side.y > 0.5 ? 1.0 : abs(side.x) > 0.5 ? 0.72 : 0.5;
   if (what.x < -50.0) {
-    c = mix(mix(canvas, halo, 0.18), mix(canvas, tint, 0.1), day);
+    c = earth();
   } else if (what.x < 0.0) {
     float depth = -what.x - 1.0;
     vec2 e = min(on, what.yz - on);
@@ -62,11 +84,11 @@ void main() {
     c = mix(c, accent, max(edge * mix(0.22, 1.0, max(power, chosen)), side.y > 0.5 ? power * 0.55 : power * mix(0.1, 0.24, day)));
     c = mix(c, mix(rim, accent, day), chosen * 0.3);
     c = mix(c, accent, asked * glow.y * 0.5);
-    c = mix(c, haze, out_ * 0.72);
+    c = mix(c, earth(), out_ * 0.72);
   }
   float away = length(spot.xz - middle.xz);
-  c = mix(c, haze, smoothstep(reach * 0.75, reach * 3.2, away));
-  color = vec4(c, 1.0);
+  c = mix(c, air(normalize(spot - eye)), smoothstep(reach * 0.75, reach * 3.2, away));
+  color = vec4(c + grain(), 1.0);
 }`;
 
 const SKY_VERTEX = `#version 300 es
@@ -76,25 +98,17 @@ void main() { on = at; gl_Position = vec4(at, 0.9999, 1.0); }`;
 /** The horizon burns behind the city, and the eclipse of the start screen is there. */
 const SKY_FRAGMENT = `#version 300 es
 precision highp float;
-in vec2 on; uniform vec3 right, up, ahead, fire, halo, rim, top, haze, canvas; uniform vec4 frame; uniform float day, turn;
+in vec2 on; uniform vec3 right, up, ahead; uniform vec4 frame;
 out vec4 color;
-float dice(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
+${AIR}
 void main() {
   vec3 way = normalize(ahead + right * (on.x - frame.z) / frame.x + up * (on.y - frame.w) / frame.y);
   float high = way.y;
-  vec3 c = mix(haze, top, smoothstep(-0.02, 0.5, high));
-  c += fire * mix(0.16, 0.05, day) * exp(-abs(high) * 9.0);
-  // Always ahead of where the camera first looks from
-  vec3 there = normalize(vec3(-sin(turn - 0.2), 0.045, -cos(turn - 0.2)));
-  float away = acos(clamp(dot(way, there), -1.0, 1.0)), size = 0.11;
-  float crown = exp(-max(away - size, 0.0) * 13.0) * 0.55 + exp(-max(away - size, 0.0) * 90.0) * 0.8;
-  float disc = 1.0 - smoothstep(size - 0.002, size + 0.001, away);
-  c = mix(c + mix(fire, rim, exp(-max(away - size, 0.0) * 110.0) * 0.7) * crown, mix(c, fire, crown * 0.55), day);
-  c = mix(c, mix(canvas * 0.55, canvas, day), disc);
+  vec3 c = air(way);
   vec2 cell = vec2(atan(way.x, way.z) * 60.0, high * 60.0), id = floor(cell);
   float star = step(0.968, dice(id)) * (1.0 - smoothstep(0.02, 0.1, length(fract(cell) - 0.5)));
-  c += rim * star * 0.7 * (1.0 - day) * smoothstep(0.03, 0.25, high) * (1.0 - disc);
-  color = vec4(c, 1.0);
+  c += rim * star * 0.7 * (1.0 - day) * smoothstep(0.03, 0.25, high) * step(SIZE, sunward(way));
+  color = vec4(c + grain(), 1.0);
 }`;
 
 const BEAM_FRAGMENT = `#version 300 es
@@ -294,7 +308,7 @@ export function createSkyline(canvas: HTMLCanvasElement, drawn: (view: View) => 
     const reach = Math.hypot(plan.w, plan.d) / 2 + 3;
     // The city is centered in the stage, and drawn behind everything else too
     const lens = [stage.h / W / LENS, stage.h / H / LENS, ((stage.x + stage.w / 2) / W) * 2 - 1, 1 - ((stage.y + stage.h * CENTER) / H) * 2];
-    const colors = { fire: corona.fire, halo: corona.halo, rim: corona.rim, accent, canvas: theme.canvas, raise: theme.raise, tint: theme.tint, haze: theme.sky[1], top: theme.sky[0] };
+    const colors = { fire: corona.fire, halo: corona.halo, rim: corona.rim, accent, canvas: theme.canvas, raise: theme.raise, tint: theme.tint, top: theme.sky[0] };
     const use = ({ program, at }: Program) => {
       gl.useProgram(program);
       for (const [name, hex] of Object.entries(colors)) gl.uniform3fv(at(name), rgb(hex));
