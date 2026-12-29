@@ -18,7 +18,9 @@ export type Item =
   | ({ kind: "user"; id: string } & Shown)
   | { kind: "text" | "thinking"; id: string; text: string; live?: string }
   | Tool
-  | { kind: "notice"; id: string; text: string; error?: boolean };
+  | { kind: "notice"; id: string; text: string; error?: boolean }
+  /** Printed by a command such as /usage, without the model. `missing` when it only exists in Claude's own interface. */
+  | { kind: "output"; id: string; text: string; command: string; missing?: boolean };
 export type Ask = { id: string; tool: string; input: Record<string, any>; description?: string; suggestions: any[]; patch?: Hunk[]; /** The answers opencode accepts. */ options?: any[] };
 export type ModeOption = [value: string, label: string, about: string];
 export type Model = { value: string; resolvedModel?: string; displayName: string; description: string; supportsAutoMode?: boolean };
@@ -38,18 +40,25 @@ export const next = () => `i${++serial}`;
 const textOf = (content: unknown): string =>
   typeof content === "string" ? content : Array.isArray(content) ? content.filter((p) => p.type === "text").map((p) => p.text).join("\n") : "";
 
+// eslint-disable-next-line no-control-regex
+const plain = (text: string) => text.replace(/\x1b\[[0-9;]*m/g, "");
+const MISSING = /^\/\S+ isn't available in this environment/;
+function output(items: Item[], text: string, missing = MISSING.test(text)): Item {
+  const asked = items.findLast((i) => i.kind === "user");
+  return { kind: "output", id: next(), text, command: asked && asked.text.startsWith("/") ? asked.text : "", ...(missing ? { missing } : {}) };
+}
+
 /** Text the CLI adds around commands. Null when there is nothing to show. */
-function command(text: string): Item | null | undefined {
+function command(items: Item[], text: string): Item | null | undefined {
   if (!text.startsWith("<")) return undefined;
   const name = /<command-name>\/?([^<]*)<\/command-name>/.exec(text)?.[1];
   if (name) {
     const args = /<command-args>([^]*?)<\/command-args>/.exec(text)?.[1] ?? "";
     return { kind: "user", id: next(), text: `/${name} ${args}`.trim(), images: [], files: [] };
   }
-  const output = /<local-command-std(?:out|err)>([^]*?)<\/local-command-std(?:out|err)>/.exec(text)?.[1];
-  // eslint-disable-next-line no-control-regex
-  const clean = output?.replace(/\x1b\[[0-9;]*m/g, "").trim();
-  if (clean) return { kind: "notice", id: next(), text: clean };
+  const printed = /<local-command-std(?:out|err)>([^]*?)<\/local-command-std(?:out|err)>/.exec(text)?.[1];
+  const clean = printed && plain(printed).trim();
+  if (clean) return output(items, clean);
   return /^<(command-|local-command-|task-notification|system-reminder|bash-)/.test(text) ? null : undefined;
 }
 
@@ -86,6 +95,11 @@ export function read(items: Item[], m: any): Item[] {
       if (item?.kind === "text" || item?.kind === "thinking") return edit(at, { ...item, text: item.text + more });
     }
     return items;
+  }
+
+  if (m.type === "assistant" && typeof m.local_command_source === "string") {
+    const text = plain(textOf(m.message.content)).trim();
+    return text ? [...items, output(items, text, m.local_command_outcome?.kind === "unavailable_headless" || undefined)] : items;
   }
 
   if (m.type === "assistant") {
@@ -125,7 +139,7 @@ export function read(items: Item[], m: any): Item[] {
     if (Array.isArray(content) && content.some((b) => b.type === "tool_result")) return list;
     const text = textOf(content).trim();
     if (text.startsWith("[Request interrupted")) return [...list, { kind: "notice", id: next(), text: "Você parou aqui" }];
-    const special = command(text);
+    const special = command(items, text);
     if (special !== undefined) return special ? [...list, special] : list;
     const shown = fromContent(content);
     return shown.text || shown.images.length || shown.files.length ? [...list, { kind: "user", id: next(), ...shown }] : list;
@@ -386,6 +400,10 @@ export abstract class Chat {
     this.changed();
   }
 
+  /** For a screen that only exists in the agent's own interface. */
+  inTerminal(command: string) {
+    this.events.terminal(command);
+  }
   trust() {
     this.context.trusted = true;
     this.restart();

@@ -6,6 +6,8 @@ import { Diff } from "./Diff";
 import { ChevronIcon, CloseIcon, CoinIcon, EditIcon, FileIcon, SendIcon } from "./icons";
 import type { Pane } from "./layout";
 import { Block, Code, Copy, Markdown } from "./Markdown";
+import { commandOf } from "./output";
+import { Output } from "./OutputCard";
 import { Thumb } from "./PictureViewer";
 import { amount, dollars } from "./money";
 import { openChat } from "./open";
@@ -57,9 +59,10 @@ const ToolRow = memo(function ToolRow({ tool, root }: { tool: Tool; root: string
   );
 });
 
-const Entry = memo(function Entry({ item, root }: { item: Item; root: string }) {
+const Entry = memo(function Entry({ item, root, chat }: { item: Item; root: string; chat: Chat }) {
   switch (item.kind) {
-    case "user":
+    case "user": {
+      const command = commandOf(item.text);
       return (
         <div className="said">
           {!!(item.images.length + item.files.length) && (
@@ -68,9 +71,10 @@ const Entry = memo(function Entry({ item, root }: { item: Item; root: string }) 
               {item.files.map((name, i) => <li key={`f${i}`}><FileIcon /><span>{name}</span></li>)}
             </ul>
           )}
-          {pasted(item.text).map((part, i) => (part.output ? <Block key={i} code={part.text} language="" /> : <Markdown key={i} text={part.text} said />))}
+          {command ? <div className="prose command-said"><code>/{command.name}</code>{command.args && <span>{command.args}</span>}</div> : pasted(item.text).map((part, i) => (part.output ? <Block key={i} code={part.text} language="" /> : <Markdown key={i} text={part.text} said />))}
         </div>
       );
+    }
     case "text":
       return <div className="answer"><Markdown text={item.text} live={!!item.live} />{!item.live && <Copy text={item.text} />}</div>;
     case "thinking":
@@ -79,6 +83,8 @@ const Entry = memo(function Entry({ item, root }: { item: Item; root: string }) 
       return <ToolRow tool={item} root={root} />;
     case "notice":
       return <p className="notice" data-error={item.error || undefined}>{item.text}</p>;
+    case "output":
+      return <Output item={item} chat={chat} />;
   }
 });
 
@@ -369,7 +375,7 @@ export function ChatView({ pane, project, active }: { pane: Pane; project: Proje
         <div className="column" ref={content}>
           {!items.length && chat.loading && !!pane.title && <p className="blank">Abrindo a conversa</p>}
           {!items.length && !chat.loading && !chat.untrusted && chat.ended === null && <p className="blank">Conversa nova. Escreva abaixo para começar.</p>}
-          {items.map((item) => <Entry key={item.id} item={item} root={root} />)}
+          {items.map((item) => <Entry key={item.id} item={item} root={root} chat={chat} />)}
           {asks.map((ask) => <Permission key={ask.id} chat={chat} ask={ask} root={root} />)}
           {status}
         </div>

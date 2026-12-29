@@ -25,7 +25,7 @@ A macOS and Windows terminal for working on many projects in one window, with Cl
 - See the project's Vercel deployments, and send the log of a failed one to the agent
 - The menu bar shows who is working or waiting, and lets you answer permissions from there
 - See what each conversation and project cost
-- Type `/` for the agent's commands, skills and plugins
+- Type `/` for the agent's commands, skills and plugins; `/usage` and `/context` answer with bars instead of loose text
 - Eight themes, light and dark, and a color for each project
 - Spotify player that works with free accounts: your playlists, their songs, shuffle, repeat, seek and volume
 - Lyrics passing over the eclipse
@@ -183,6 +183,7 @@ calculated. Lyrics and weather use the internet, only once you turn them on: lyr
 | `src-tauri/src/chat.rs`, `src/chat.ts` | Conversations: the agent process and Claude's messages |
 | `src-tauri/src/opencode.rs`, `src/opencode.ts` | The same for opencode |
 | `src/Conversation.tsx`, `src/Composer.tsx`, `src/attachments.ts` | How a conversation looks, writing, attachments |
+| `src/output.ts`, `src/OutputCard.tsx` | What commands such as `/usage` answer |
 | `src-tauri/src/claude.rs` | Hooks, history and slash commands |
 | `src-tauri/src/git.rs`, `src/ReviewPanel.tsx` | Review, commit and push |
 | `src-tauri/src/work.rs` | Copies of the project: create, join, discard |

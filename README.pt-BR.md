@@ -93,6 +93,7 @@ o Cais não sabe se ele está trabalhando ou esperando.
 
 Na tela inicial, `/` abre a lista de atalhos: os comuns primeiro, depois as skills, os plugins e os comandos do projeto,
 informados pelo próprio Claude Code ou opencode (no opencode, depois de abrir a primeira conversa). Enter roda, Tab completa para escrever os argumentos, Esc fecha a lista.
+As respostas de `/usage` e `/context` aparecem em barras, com os limites do plano e o que ocupa o contexto.
 
 ## Conversas
 
@@ -236,6 +237,7 @@ sai do disco quando terminam.
 - `src-tauri/src/chat.rs` e `src/chat.ts`: processo do agente e mensagens do Claude
 - `src-tauri/src/opencode.rs` e `src/opencode.ts`: o mesmo para o opencode
 - `src/Conversation.tsx`, `src/Composer.tsx` e `src/attachments.ts`: aparência da conversa, escrita e anexos
+- `src/output.ts` e `src/OutputCard.tsx`: respostas de comandos como `/usage`
 - `src-tauri/src/claude.rs`: hooks e histórico de conversas
 - `src/store.ts`: estado e ações; `src/layout.ts`: divisões; `src/term.ts`: xterm
 - `src-tauri/src/git.rs` e `src/ReviewPanel.tsx`: revisão, commit e push

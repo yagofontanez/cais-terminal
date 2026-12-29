@@ -281,8 +281,15 @@ const MAX_ENTRIES: usize = 800;
 
 fn transcript(lines: impl Iterator<Item = String>) -> Vec<Value> {
     let mut entries: Vec<Value> = lines
-        .filter(|l| l.contains("\"type\":\"user\"") || l.contains("\"type\":\"assistant\"") || l.contains("compact_boundary"))
+        .filter(|l| l.contains("\"type\":\"user\"") || l.contains("\"type\":\"assistant\"") || l.contains("compact_boundary") || l.contains("\"local_command\""))
         .filter_map(|l| serde_json::from_str::<Value>(&l).ok())
+        .map(|mut e| {
+            // What a command like /usage printed. The ones from Claude's own interface only say how a screen was closed
+            if e["subtype"] == "local_command" && e["entrypoint"] != "cli" {
+                e = serde_json::json!({ "type": "user", "uuid": e["uuid"].take(), "message": { "content": e["content"].take() } });
+            }
+            e
+        })
         .filter(|e| match e["type"].as_str() {
             Some("user" | "assistant") => e["isSidechain"] != true && e["isMeta"] != true,
             Some("system") => e["subtype"] == "compact_boundary",
@@ -407,11 +414,14 @@ mod tests {
             r#"{"type":"attachment","attachment":{"type":"user"}}"#,
             r#"{"type":"user","uuid":"4","message":{"content":[]},"toolUseResult":{"originalFile":"big","structuredPatch":[1]}}"#,
             r#"{"type":"user","uuid":"5","message":{"content":[]},"toolUseResult":"Error"}"#,
+            r#"{"type":"system","subtype":"local_command","uuid":"6","entrypoint":"cli","content":"<local-command-stdout>Resume cancelled</local-command-stdout>"}"#,
+            r#"{"type":"system","subtype":"local_command","uuid":"7","entrypoint":"sdk-cli","content":"<local-command-stdout>Uso</local-command-stdout>"}"#,
             "cut off {",
         ];
         let kept = transcript(lines.iter().map(|l| l.to_string()));
-        assert_eq!(kept.iter().map(|e| e["uuid"].as_str().unwrap()).collect::<Vec<_>>(), ["1", "4", "5"]);
+        assert_eq!(kept.iter().map(|e| e["uuid"].as_str().unwrap()).collect::<Vec<_>>(), ["1", "4", "5", "7"]);
         assert_eq!(kept[1]["tool_use_result"], json!({ "structuredPatch": [1] }));
+        assert_eq!(kept[3]["message"]["content"], "<local-command-stdout>Uso</local-command-stdout>");
     }
 
     #[test]
