@@ -1,3 +1,4 @@
+use super::Env;
 use portable_pty::{CommandBuilder, MasterPty};
 use std::{
     ffi::c_void,
@@ -71,9 +72,23 @@ pub fn shell() -> String {
     found.map_or_else(|| "powershell.exe".into(), |p| p.to_string_lossy().into_owned())
 }
 
-pub fn agent(name: &str, args: &[&str]) -> Command {
+/// Links to folders need no permission, unlike those to files. A file without a link is a copy, made
+/// again each time.
+pub fn link(target: &Path, link: &Path) -> std::io::Result<()> {
+    if !target.is_dir() {
+        return fs::copy(target, link).map(|_| ());
+    }
+    let mut cmd = Command::new("cmd");
+    cmd.raw_arg(format!("/C mklink /J \"{}\" \"{}\"", link.display(), target.display()));
+    detach(&mut cmd);
+    let output = cmd.output()?;
+    if output.status.success() { Ok(()) } else { Err(std::io::Error::other(String::from_utf8_lossy(&output.stderr).trim().to_string())) }
+}
+
+pub fn agent(name: &str, args: &[&str], env: &Env) -> Command {
     let mut cmd = program(name);
     cmd.args(args);
+    env.apply(&mut cmd);
     detach(&mut cmd);
     cmd
 }
@@ -131,7 +146,13 @@ pub fn shell_command() -> CommandBuilder {
 
 /// Runs an agent in a terminal, and leaving it drops into a normal shell instead of closing the pane.
 /// Values go by environment, so the text never goes through shell parsing.
-pub fn open_agent(cmd: &mut CommandBuilder, name: &str, args: &[(&str, Option<(&str, &str)>)]) {
+pub fn open_agent(cmd: &mut CommandBuilder, name: &str, args: &[(&str, Option<(&str, &str)>)], env: &Env) {
+    for key in env.unset {
+        cmd.env_remove(key);
+    }
+    for (key, value) in &env.set {
+        cmd.env(key, value);
+    }
     let file = find(name).unwrap_or_else(|| name.into());
     let script = file.extension().is_some_and(|e| e == "cmd");
     cmd.env("CAIS_AGENT", &file);

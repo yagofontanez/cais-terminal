@@ -2,7 +2,7 @@
 //! JSON, one message per line; the interface understands the messages, this file moves them and keeps
 //! track of what each conversation is doing.
 use crate::{
-    claude,
+    accounts, claude,
     opencode::{Event, Requests},
     pty::Info,
     system::{self, Tree},
@@ -175,6 +175,10 @@ pub struct OpenRequest {
     session: Option<String>,
     /// In dollars. Claude itself stops when this process has spent it.
     budget: Option<f64>,
+    /// Who Claude is signed in as.
+    account: Option<String>,
+    /// The user chose this account for a conversation that was in another.
+    moved: bool,
 }
 
 /// Starts the agent. Its messages arrive on `output`; the last one is `{"type":"exit"}`.
@@ -185,7 +189,7 @@ pub fn chat_open(chats: State<'_, Chats>, req: OpenRequest, output: Channel<Stri
     }
     let session = req.session.unwrap_or_default();
     let mut cmd = if req.opencode {
-        system::agent("opencode", &["acp"])
+        system::agent("opencode", &["acp"], &system::Env::default())
     } else {
         let flag = if claude::can_resume(&req.cwd, &session) { "--resume" } else { "--session-id" };
         let budget = req.budget.map(|b| format!("{b:.4}"));
@@ -199,7 +203,11 @@ pub fn chat_open(chats: State<'_, Chats>, req: OpenRequest, output: Channel<Stri
         if claude::uses_chrome() {
             args.push("--chrome");
         }
-        system::agent("claude", &args)
+        // Claude asks for this before it goes on with a conversation of somebody else
+        if req.moved && flag == "--resume" {
+            args.push("--allow-account-switch");
+        }
+        system::agent("claude", &args, &accounts::env(req.account.as_deref())?)
     };
     cmd.current_dir(&req.cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     for key in claude::LEAKED_ENV {

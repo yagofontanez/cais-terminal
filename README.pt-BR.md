@@ -76,6 +76,17 @@ por `--settings`: eles somam às suas configurações e não alteram nada em `~/
 
 Projetos e abas ficam em `~/Library/Application Support/dev.cais.terminal/state.json`.
 
+## Contas do Claude
+
+Para usar mais de uma conta, abra `⌘P` e escolha **Contas do Claude**. Você entra uma vez em cada uma e depois troca pelo nome
+que aparece ao lado do modelo, sem perder a conversa. Quando o limite de uma acaba, o Cais oferece continuar com outra; ele nunca troca sozinho.
+
+- Cada conta a mais fica numa pasta em `~/.cais/accounts`, com login próprio, feito e guardado pelo próprio Claude Code.
+  Conversas, skills, plugins e configurações são os mesmos do `~/.claude`. No Windows, arquivos soltos como o `settings.json` são copiados quando a conversa abre.
+- A primeira mensagem depois da troca relê a conversa inteira, então gasta mais do limite da conta nova.
+- Conectores do claude.ai e logins de servidores MCP remotos são de cada conta: autorize de novo na nova.
+- Os limites mostrados são os últimos que o Claude Code salvou.
+
 ## Terminal
 
 No zsh, cada comando vira um bloco com o resultado, o tempo que levou e botões para copiar a saída ou digitar o comando de novo.
@@ -254,6 +265,7 @@ sai do disco quando terminam.
 - `src/Conversation.tsx`, `src/Composer.tsx` e `src/attachments.ts`: aparência da conversa, escrita e anexos
 - `src/output.ts` e `src/OutputCard.tsx`: respostas de comandos como `/usage`
 - `src-tauri/src/claude.rs`: hooks e histórico de conversas
+- `src-tauri/src/accounts.rs`, `src/accounts.ts` e `src/AccountsDialog.tsx`: contas do Claude
 - `src/store.ts`: estado e ações; `src/layout.ts`: divisões; `src/term.ts`: xterm
 - `src-tauri/src/git.rs` e `src/ReviewPanel.tsx`: revisão, commit e push
 - `src-tauri/src/work.rs`: cópias do projeto

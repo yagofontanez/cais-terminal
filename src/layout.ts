@@ -14,6 +14,10 @@ export type Pane = {
   view?: "terminal";
   /** Set when it runs in a copy instead of in the project's folder. */
   work?: Work;
+  /** Who Claude is signed in as, when it is not the login of the user's terminal. */
+  account?: string;
+  /** The user moved it from one account to another, which Claude wants to be told. */
+  moved?: boolean;
 };
 export const isChat = (pane: Pane) => pane.kind === "claude" && pane.view !== "terminal";
 export type Split = { type: "split"; id: string; dir: "row" | "col"; ratio: number; a: Node; b: Node };

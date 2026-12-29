@@ -34,7 +34,7 @@ pub fn opencode_history(path: String, trusted: bool) -> Vec<claude::Conversation
     if !trusted && !claude::claude_trusts(path.clone()) {
         return Vec::new();
     }
-    let mut cmd = system::agent("opencode", &["session", "list", "--format", "json", "-n", "200"]);
+    let mut cmd = system::agent("opencode", &["session", "list", "--format", "json", "-n", "200"], &system::Env::default());
     cmd.current_dir(&path).stdin(Stdio::null()).stderr(Stdio::null());
     let Ok(output) = cmd.output() else { return Vec::new() };
     parse(&String::from_utf8_lossy(&output.stdout), &path).unwrap_or_default()

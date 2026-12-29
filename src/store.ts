@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useSyncExternalStore } from "react";
+import { type Account, accountName } from "./accounts";
 import type { Draft } from "./attachments";
 import { type Agent, AGENTS, forgetQueue } from "./chat";
 import { chats } from "./chats";
@@ -54,6 +55,7 @@ export type Total = { cost: number; tokens: number; conversations: number; modif
 export type MissionPlan = { /** In dollars, for the whole run. */ limit: number; atOnce: number; mode: "auto" | "acceptEdits" };
 export type MissionRun = MissionPlan & { spent: number; done: number; failed: number; /** Waiting for the plan's limit to reset, in milliseconds. */ until?: number };
 export type Overlay =
+  | { type: "accounts"; /** Signs in to this one right away. */ login?: string }
   | { type: "missions" }
   | { type: "report"; project?: string }
   | { type: "palette" }
@@ -80,6 +82,9 @@ export type State = {
   agent: Agent;
   /** Last model picked in opencode, which does not remember it between conversations. */
   opencodeModel?: string;
+  /** Who new conversations with Claude are signed in as; see accounts.ts. */
+  account?: string;
+  accountNames: Record<string, string>;
   /** Share of the window the side panel takes. */
   sideWidth: number;
   ambient: Ambient;
@@ -87,6 +92,7 @@ export type State = {
   missions: Mission[];
   missionPlan: MissionPlan;
   // below: not saved
+  accounts: Account[];
   info: Record<string, Info>;
   unseen: Record<string, true>;
   branches: Record<string, string>;
@@ -115,8 +121,8 @@ export type State = {
 };
 
 let state: State = {
-  ready: false, projects: [], activeProject: null, sidebar: true, fontSize: 13, theme: "eclipse", agent: "claude", sideWidth: 0.46, ambient: { moon: true, agenda: false, sound: "rain", volume: 0.5 }, music: [], missions: [], missionPlan: { limit: 5, atOnce: 2, mode: "auto" },
-  info: {}, unseen: {}, branches: {}, overlay: null, finding: false, side: null, changes: 0, finished: 0, changed: {}, fallen: {}, update: "none", run: null, outcome: null, galaxy: false, town: null, totals: {},
+  ready: false, projects: [], activeProject: null, sidebar: true, fontSize: 13, theme: "eclipse", agent: "claude", accountNames: {}, sideWidth: 0.46, ambient: { moon: true, agenda: false, sound: "rain", volume: 0.5 }, music: [], missions: [], missionPlan: { limit: 5, atOnce: 2, mode: "auto" },
+  accounts: [], info: {}, unseen: {}, branches: {}, overlay: null, finding: false, side: null, changes: 0, finished: 0, changed: {}, fallen: {}, update: "none", run: null, outcome: null, galaxy: false, town: null, totals: {},
 };
 /** Waiting for its pane to start; see newTab. */
 export const firstInput = new Map<string, Draft>();
@@ -126,13 +132,13 @@ let saveTimer = 0;
 function save(): Promise<unknown> {
   clearTimeout(saveTimer);
   saveTimer = 0;
-  const { projects, activeProject, sidebar, fontSize, theme, agent, opencodeModel, sideWidth, ambient, music, missions, missionPlan } = state;
-  return invoke("save_state", { state: { version: 1, projects, activeProject, sidebar, fontSize, theme, agent, opencodeModel, sideWidth, ambient, music, missions, missionPlan } });
+  const { projects, activeProject, sidebar, fontSize, theme, agent, opencodeModel, account, accountNames, sideWidth, ambient, music, missions, missionPlan } = state;
+  return invoke("save_state", { state: { version: 1, projects, activeProject, sidebar, fontSize, theme, agent, opencodeModel, account, accountNames, sideWidth, ambient, music, missions, missionPlan } });
 }
 
 function set(patch: Partial<State>) {
   const persist =
-    state.ready && (["projects", "activeProject", "sidebar", "fontSize", "theme", "agent", "opencodeModel", "sideWidth", "ambient", "music", "missions", "missionPlan"] as const).some((k) => k in patch && patch[k] !== state[k]);
+    state.ready && (["projects", "activeProject", "sidebar", "fontSize", "theme", "agent", "opencodeModel", "account", "accountNames", "sideWidth", "ambient", "music", "missions", "missionPlan"] as const).some((k) => k in patch && patch[k] !== state[k]);
   state = { ...state, ...patch };
   listeners.forEach((l) => l());
   if (persist && !saveTimer) saveTimer = window.setTimeout(() => void save(), 300);
@@ -229,7 +235,7 @@ export function paneTitle(pane: Pane, project: Project, s = state): string {
 }
 
 const makePane = (kind: Pane["kind"], extra: Partial<Pane> = {}): Pane => ({
-  type: "pane", id: uid(), kind, ...(kind === "claude" && !extra.agent ? { session: uid() } : {}), ...extra,
+  type: "pane", id: uid(), kind, ...(kind === "claude" && !extra.agent ? { session: uid(), account: state.account } : {}), ...extra,
 });
 
 async function dropPanes(panes: Pane[]) {
@@ -346,6 +352,43 @@ export const actions = {
     actions.restyle();
   },
   setAgent: (agent: Agent) => set({ agent }),
+  /** For new conversations. */
+  setAccount: (account: string) => set({ account: account || undefined }),
+  nameAccount(id: string, name: string) {
+    const { [id]: _, ...accountNames } = state.accountNames;
+    // What comes before a slash is taken for a group in the lists
+    const clean = name.replace(/\//g, " ").trim();
+    set({ accountNames: clean ? { ...accountNames, [id]: clean } : accountNames });
+  },
+  /** Goes on with a conversation in another account. It keeps everything that was said. */
+  useAccount(id: string, account: string, then?: () => void) {
+    const at = locate(id);
+    if (!at || !isChat(at.pane)) return;
+    guard([at.pane], "Trocar mesmo assim", () => {
+      patchPane(id, { account: account || undefined, moved: true });
+      chats.get(id)?.signIn(account, `Daqui em diante com a conta ${accountName(account, state.accounts, state.accountNames)}`);
+      then?.();
+    }, "Trocar de conta agora interrompe a resposta. A conversa continua na outra conta.");
+  },
+  /** What was running with the login that did not work starts again with the new one. */
+  signedIn(id: string) {
+    for (const pane of state.projects.flatMap(panesOf)) {
+      const chat = chats.get(pane.id);
+      if ((pane.account ?? "") === id && chat?.trouble?.is === "login") chat.signIn(id, "Login refeito. Pode mandar a mensagem de novo.");
+    }
+  },
+  /** Its conversations go back to the login of the user's terminal. */
+  async removeAccount(id: string) {
+    for (const pane of state.projects.flatMap(panesOf)) {
+      if (pane.account !== id) continue;
+      patchPane(pane.id, { account: undefined, moved: true });
+      chats.get(pane.id)?.signIn("");
+    }
+    if (state.account === id) set({ account: undefined });
+    await invoke("account_remove", { id });
+    actions.nameAccount(id, "");
+    await refreshAccounts();
+  },
   setOpencodeModel: (opencodeModel: string) => set({ opencodeModel }),
   setTheme(theme: string) {
     set({ theme });
@@ -573,6 +616,11 @@ export const actions = {
   clearTitle: (id: string) => patchPane(id, { title: undefined }),
 };
 
+export async function refreshAccounts() {
+  const accounts = await invoke<Account[]>("accounts");
+  set({ accounts, ...(state.account && !accounts.some((a) => a.id === state.account) ? { account: undefined } : {}) });
+}
+
 async function refreshBranches() {
   const branches = await invoke<Record<string, string>>("branches", { paths: state.projects.flatMap((p) => [p.path, ...(p.tasks ?? []).map((t) => t.path)]) });
   if (JSON.stringify(branches) !== JSON.stringify(state.branches)) set({ branches });
@@ -616,6 +664,8 @@ export async function start() {
       if (info.status !== "done") delete unseen[id];
       else if (before && before !== "done" && !visible.includes(id)) unseen[id] = true;
     }
+    // What was used only changes then
+    if (finished !== state.finished) void refreshAccounts();
     set({ info: payload, unseen, finished, changed, fallen });
     for (const [id, info] of Object.entries(payload)) {
       if (info.session) patchPane(id, { session: info.session });
@@ -634,6 +684,8 @@ export async function start() {
     theme: saved?.theme ?? "eclipse",
     agent: saved?.agent ?? "claude",
     opencodeModel: saved?.opencodeModel,
+    account: saved?.account,
+    accountNames: saved?.accountNames ?? {},
     sideWidth: saved?.sideWidth ?? 0.46,
     ambient: { ...state.ambient, ...saved?.ambient },
     music: saved?.music ?? [],
@@ -652,6 +704,7 @@ export async function start() {
   const refresh = () => refreshBranches().then(refreshChanges);
   void refresh();
   window.setInterval(refresh, 3000);
+  void refreshAccounts();
   void checkUpdate();
   window.setInterval(checkUpdate, 15000);
   window.addEventListener("focus", markSeen);

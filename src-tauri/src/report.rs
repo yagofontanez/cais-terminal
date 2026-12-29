@@ -129,7 +129,7 @@ fn prompt(projects: &str, period: &str) -> String {
 }
 
 #[tauri::command(async)]
-pub fn report(places: Vec<Place>, period: Period, name: String, opencode: bool, model: Option<String>) -> Result<Report, String> {
+pub fn report(places: Vec<Place>, period: Period, name: String, opencode: bool, model: Option<String>, account: Option<String>) -> Result<Report, String> {
     let mut report = Report { text: String::new(), commits: 0, conversations: 0 };
     let mut projects = String::new();
     // Every project gets the same room, so a busy one does not push out the others
@@ -151,7 +151,7 @@ pub fn report(places: Vec<Place>, period: Period, name: String, opencode: bool, 
         );
     }
     if !projects.is_empty() {
-        report.text = git::ask(&prompt(&projects, &name), opencode, model.as_deref())?;
+        report.text = git::ask(&prompt(&projects, &name), opencode, model.as_deref(), account.as_deref())?;
     }
     Ok(report)
 }

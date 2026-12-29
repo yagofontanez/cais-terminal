@@ -11,7 +11,7 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 
-fn config_dir() -> PathBuf {
+pub fn config_dir() -> PathBuf {
     std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| system::home().join(".claude"))
 }
 
@@ -39,7 +39,7 @@ pub fn claude_trusts(cwd: String) -> bool {
 }
 
 /// What Claude remembers between conversations. Null when there is nothing to read.
-fn own_config() -> Value {
+pub fn own_config() -> Value {
     let dir = std::env::var_os("CLAUDE_CONFIG_DIR").map_or_else(system::home, PathBuf::from);
     fs::read(dir.join(".claude.json")).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
 }
@@ -112,6 +112,7 @@ pub fn claude_commands(path: String) -> Result<Vec<SlashCommand>, String> {
             "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--strict-mcp-config", "--no-session-persistence", "--settings", r#"{"disableAllHooks":true}"#,
         ],
+        &system::Env::default(),
     );
     cmd.current_dir(path)
     .stdin(Stdio::piped())

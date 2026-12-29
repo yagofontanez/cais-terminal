@@ -119,7 +119,7 @@ function FileChange({ file, act, busy, start }: { file: Changed; act?: Act; busy
 /** `work` is the copy on screen, if it is one. */
 export function ReviewPanel({ project, work }: { project: Project; work?: Work }) {
   const state = useStore();
-  const { agent, opencodeModel } = state;
+  const { agent, opencodeModel, account } = state;
   const root = work?.path ?? project.path;
   const { review, joining, problem, refresh } = useReview(root, work && project.path);
   const [message, setText] = useState(messages.get(root) ?? "");
@@ -164,7 +164,7 @@ export function ReviewPanel({ project, work }: { project: Project; work?: Work }
     });
   const write = () =>
     void run("write", `O ${AGENTS[agent]} não escreveu a mensagem.`, async () =>
-      setMessage(await invoke<string>("git_message", { root: review!.root, all, opencode: agent === "opencode", model: opencodeModel ?? null })));
+      setMessage(await invoke<string>("git_message", { root: review!.root, all, opencode: agent === "opencode", model: opencodeModel ?? null, account: account ?? null })));
   const push = (failure = "O envio não foi aceito.") => run("push", failure, async () => {
     await invoke("git_push", { root: review!.root });
     setDone("Enviado.");

@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { AccountChoice } from "./AccountsDialog";
 import { useCommands } from "./commands";
 import { Composer, giveBack } from "./Composer";
 import { AGENTS } from "./chat";
@@ -66,7 +67,7 @@ export function Welcome() {
 }
 
 function Start({ project }: { project: Project }) {
-  const { overlay, agent, branches } = useStore();
+  const { overlay, agent, branches, account, accounts } = useStore();
   const opencode = agent === "opencode";
   const [shell, setShell] = useState(false);
   const [apart, setApart] = useState(false);
@@ -109,7 +110,8 @@ function Start({ project }: { project: Project }) {
           <CopiesIcon /> <span>Cópia separada</span>
         </button>
       )}
-      <span className="where" role={copying ? "status" : undefined}>{copying ? "Criando a cópia" : separate ? `a partir de ${branch}` : fromHome(project.path)}</span>
+      <span className="where" role={copying ? "status" : undefined}>{copying ? "Criando a cópia" : separate ? `a partir de ${branch}` : shell || opencode || accounts.length < 2 ? fromHome(project.path) : ""}</span>
+      {!shell && !opencode && <AccountChoice label="Conta das novas conversas" value={account} onChange={actions.setAccount} />}
     </Composer>
   );
 }

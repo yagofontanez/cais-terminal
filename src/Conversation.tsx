@@ -1,5 +1,8 @@
 import { type CSSProperties, memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { accountName, room, when } from "./accounts";
+import { AccountChoice } from "./AccountsDialog";
 import { AGENTS, type Ask, type Chat, type Item, type Tool } from "./chat";
+import { Choice } from "./Choice";
 import { COMMON, NEW } from "./commands";
 import { Composer, refill } from "./Composer";
 import { Diff } from "./Diff";
@@ -185,25 +188,27 @@ function Elapsed({ since }: { since: number }) {
   return <time>{seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}min ${seconds % 60}s`}</time>;
 }
 
-function Choice({ label, value, options, onChange }: { label: string; value: string; options: [string, string, string?][]; onChange: (value: string) => void }) {
-  // "Fornecedor/Modelo": the list is grouped, and the button shows only the model
-  const split = (name: string) => /^([^/]+)\/(.+)$/.exec(name);
-  const chosen = options.find(([v]) => v === value)?.[1] ?? value;
-  const current = split(chosen)?.[2] ?? chosen;
-  const groups = [...new Set(options.map(([, name]) => split(name)?.[1] ?? ""))];
-  const list = (group: string) =>
-    options
-      .filter(([, name]) => (split(name)?.[1] ?? "") === group)
-      .map(([v, name, about]) => <option key={v} value={v}>{about ? `${name}: ${about}` : (split(name)?.[2] ?? name)}</option>);
+/** Another login gets it going again, so it is one click away. */
+function Stuck({ chat, pane }: { chat: Chat; pane: Pane }) {
+  const { accounts, accountNames } = useStore();
+  const { trouble } = chat;
+  if (!trouble) return null;
+  const mine = pane.account ?? "";
+  const name = (id: string) => accountName(id, accounts, accountNames);
+  const go = (id: string) => actions.useAccount(pane.id, id, () => chat.send({ text: "Continue de onde parou.", attachments: [] }));
+  const others = accounts.filter((a) => a.id !== mine && a.email);
   return (
-    <label className="choice" title={label}>
-      <span>{current}</span>
-      <ChevronIcon />
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
-        {!options.some(([v]) => v === value) && <option value={value}>{current}</option>}
-        {groups.map((g) => (g ? <optgroup key={g} label={g}>{list(g)}</optgroup> : list(g)))}
-      </select>
-    </label>
+    <div className="ask" role="alert">
+      <h2>{trouble.is === "limit" ? `O limite da conta ${name(mine)} acabou` : trouble.is === "login" ? `A conta ${name(mine)} precisa entrar de novo` : "Esta conversa começou em outra conta"}</h2>
+      <p>{trouble.is === "limit" ? `${trouble.until ? `Volta ${when(trouble.until)}. ` : ""}${others.length ? "Dá para continuar agora em outra conta, com tudo o que já foi dito." : "Com outra conta sua, dá para continuar agora, com tudo o que já foi dito."}`
+        : trouble.is === "login" ? "O Claude não aceitou o login guardado. A conversa continua aqui." : `Continuar com ${name(mine)} manda a conversa inteira para essa conta.`}</p>
+      <div className="ask-actions">
+        {trouble.is === "login" && <button className="primary" onClick={() => actions.overlay({ type: "accounts", login: mine })}>Entrar de novo</button>}
+        {trouble.is === "owner" && <button className="primary" onClick={() => go(mine)}>Continuar com {name(mine)}</button>}
+        {others.map((a, i) => <button key={a.id} className={trouble.is === "limit" && !i ? "primary" : undefined} title={room(a)} onClick={() => go(a.id)}>Continuar com {name(a.id)}</button>)}
+        {trouble.is === "limit" && !others.length && <button className="primary" onClick={() => actions.overlay({ type: "accounts" })}>Adicionar outra conta</button>}
+      </div>
+    </div>
   );
 }
 
@@ -378,6 +383,7 @@ export function ChatView({ pane, project, active }: { pane: Pane; project: Proje
           {items.map((item) => <Entry key={item.id} item={item} root={root} chat={chat} />)}
           {asks.map((ask) => <Permission key={ask.id} chat={chat} ask={ask} root={root} />)}
           {status}
+          {since === null && !chat.untrusted && <Stuck chat={chat} pane={pane} />}
         </div>
       </div>
       <div className="dock">
@@ -401,6 +407,7 @@ export function ChatView({ pane, project, active }: { pane: Pane; project: Proje
           {!!modes.length && <Choice label="Modo de permissão" value={mode} options={modes} onChange={(m) => chat.setMode(m)} />}
           <span className="where" />
           <Spent chat={chat} />
+          {chat.agent === "claude" && <AccountChoice label="Conta desta conversa" value={pane.account} onChange={(id) => actions.useAccount(pane.id, id)} />}
           {!!models.length && (
             <Choice
               label="Modelo"

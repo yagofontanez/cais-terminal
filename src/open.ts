@@ -8,7 +8,7 @@ export const openChat = (pane: Pane, project: Project, first?: Draft) =>
   chats.open(
     pane.id,
     agentOf(pane),
-    () => ({ root: rootOf(pane, project), home: project.path, project: project.name, session: pane.session, model: getState().opencodeModel, titled: !!pane.title, trusted: !!project.trusted, first }),
+    () => ({ root: rootOf(pane, project), home: project.path, project: project.name, session: pane.session, model: getState().opencodeModel, titled: !!pane.title, trusted: !!project.trusted, first, account: pane.account, moved: pane.moved }),
     {
       title: (title) => (title ? actions.setTitle(pane.id, title) : actions.clearTitle(pane.id)),
       terminal: (command) => actions.toggleView(pane.id, command),

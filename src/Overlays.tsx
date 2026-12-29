@@ -1,13 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { accountName, room } from "./accounts";
+import { AccountsContent } from "./AccountsDialog";
 import { AmbientContent } from "./Ambient";
 import { DeploysContent } from "./DeploysDialog";
 import { ago, useHistory } from "./Home";
-import { AgentIcon, AmbientIcon, BranchIcon, ClaudeIcon, CoinIcon, DeployIcon, FolderIcon, GalaxyIcon, GlobeIcon, HistoryIcon, MissionsIcon, MusicIcon, ReportIcon, ShellIcon, SplitIcon, ThemeIcon, TownIcon } from "./icons";
+import { AccountIcon, AgentIcon, AmbientIcon, BranchIcon, ClaudeIcon, CoinIcon, DeployIcon, FolderIcon, GalaxyIcon, GlobeIcon, HistoryIcon, MissionsIcon, MusicIcon, ReportIcon, ShellIcon, SplitIcon, ThemeIcon, TownIcon } from "./icons";
 import { score } from "./search";
 import { play, SOUNDS, soundPlaying, stop } from "./sounds";
-import { bodyOf, actions, currentProject, getState, type Overlay, type Project, useStore } from "./store";
+import { isChat } from "./layout";
+import { bodyOf, actions, agentOf, currentPane, currentProject, getState, type Overlay, type Project, useStore } from "./store";
 import { Planet } from "./Planet";
 import { Moon } from "./Sidebar";
 import { BODIES, BODY_NAMES } from "./stars";
@@ -115,7 +118,9 @@ function Picker({ label, placeholder, items, empty }: { label: string; placehold
 type Candidate = { path: string; name: string; modified: number };
 
 function Palette() {
-  const { projects, activeProject, ambient, music } = useStore();
+  const state = useStore();
+  const { projects, activeProject, ambient, music, accounts, accountNames } = state;
+  const pane = currentPane(state);
   const vercel = !!useKnown(projects.find((p) => p.id === activeProject) ?? null)?.list?.length;
   const [folders, setFolders] = useState<Candidate[]>([]);
   useEffect(() => {
@@ -146,6 +151,11 @@ function Palette() {
           ] : []),
         ].map((c) => ({ ...c, group: "Ações" }))
       : [];
+    if (pane && isChat(pane) && agentOf(pane) === "claude")
+      for (const a of accounts)
+        if (a.email && a.id !== (pane.account ?? ""))
+          commands.push({ key: `account-${a.id}`, group: "Ações", label: `Continuar esta conversa na conta ${accountName(a.id, accounts, accountNames)}`, hint: room(a), icon: <AccountIcon />, run: () => actions.useAccount(pane.id, a.id) });
+    commands.push({ key: "accounts", group: "Ações", label: "Contas do Claude", icon: <AccountIcon />, run: () => actions.overlay({ type: "accounts" }) });
     commands.push({ key: "appearance", group: "Ações", label: "Aparência: tema e cor do projeto", hint: keys("⌘,"), icon: <ThemeIcon />, run: () => actions.overlay({ type: "appearance" }) });
     commands.push({ key: "ambient", group: "Ações", label: mac ? "Ambiente: sons, rádio, letra, céu e agenda" : "Ambiente: sons, rádio e céu", icon: <AmbientIcon />, run: () => actions.overlay({ type: "ambient" }) });
     if (mac) commands.push({ key: "music", group: "Ações", label: "Música: playlists, faixas e volume", hint: keys("⌘L"), icon: <MusicIcon />, run: () => actions.overlay({ type: "music" }) });
@@ -174,7 +184,7 @@ function Palette() {
         .map((f) => ({ key: f.path, group: "Pastas no computador", label: f.name, hint: ago(f.modified), icon: <FolderIcon />, run: () => actions.addProject(f.path) })),
       { key: "pick", group: "Pastas no computador", label: "Escolher outra pasta", hint: keys("⌘O"), icon: <FolderIcon />, run: () => void actions.pickFolder() },
     ];
-  }, [projects, activeProject, folders, vercel, ambient.volume, ambient.radio, music]);
+  }, [projects, activeProject, folders, vercel, ambient.volume, ambient.radio, music, accounts, accountNames, pane]);
   return <Picker label="Projetos e ações" placeholder="Buscar projeto ou ação" items={items} empty="" />;
 }
 
@@ -268,6 +278,12 @@ const Deploys = () => (
   </Modal>
 );
 
+const Accounts = ({ login }: Extract<Overlay, { type: "accounts" }>) => (
+  <Modal className="accounts" label="Contas do Claude">
+    <AccountsContent login={login} />
+  </Modal>
+);
+
 const Missions = () => (
   <Modal className="missions" label="Missões">
     <MissionsContent />
@@ -341,6 +357,7 @@ export function Overlays() {
     case "appearance": return <Appearance />;
     case "menu": return <ProjectMenu id={overlay.project} x={overlay.x} y={overlay.y} />;
     case "usage": return <Usage />;
+    case "accounts": return <Accounts {...overlay} />;
     case "missions": return <Missions />;
     case "report": return <Report {...overlay} />;
     case "ambient": return <Ambient />;

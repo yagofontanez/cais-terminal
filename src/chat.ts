@@ -1,5 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { type Draft, fromContent, fromPaths, type Shown, toContent } from "./attachments";
+import { type Trouble, troubleOf } from "./accounts";
 import { COMMON, type SlashCommand } from "./commands";
 
 export type Hunk = { oldStart: number; newStart: number; lines: string[]; /** Set when one change covers many files. */ file?: string };
@@ -153,7 +154,7 @@ export const settle = (items: Item[]): Item[] =>
     .filter((i) => !("live" in i && i.live && !i.text))
     .map((i) => (i.kind === "tool" && !i.result && !i.stopped ? { ...i, stopped: true } : "live" in i && i.live ? { ...i, live: undefined } : i));
 
-export type ChatContext = { root: string; /** The project's own folder. A copy of it is trusted when it is. */ home: string; project: string; session?: string; titled: boolean; trusted: boolean; first?: Draft; /** Model to start new conversations with. */ model?: string };
+export type ChatContext = { root: string; /** The project's own folder. A copy of it is trusted when it is. */ home: string; project: string; session?: string; titled: boolean; trusted: boolean; first?: Draft; /** Model to start new conversations with. */ model?: string; /** Who Claude is signed in as. */ account?: string; moved?: boolean };
 export type Events = { title: (title: string | null) => void; terminal: (command: string) => void; history: () => void; model: (model: string) => void };
 
 /** How an answer ended when nothing else is going to be answered. `until` is when the plan's limit resets, in milliseconds. */
@@ -188,6 +189,8 @@ export abstract class Chat {
   ended: string | null = null;
   version = 0;
   job: Job | null = null;
+  /** Set when only another login, or the same one again, gets it going. */
+  trouble: Trouble | null = null;
 
   protected ready = false;
   protected waiting: Draft[] = [];
@@ -282,6 +285,24 @@ export abstract class Chat {
     this.asleep = null;
     void asleep.then(() => this.start(false));
   }
+  /** The same conversation, signed in as somebody else from the next message on. */
+  signIn(account: string, note?: string) {
+    Object.assign(this.context, { account: account || undefined, moved: true });
+    this.trouble = null;
+    this.remember();
+    if (note) this.note(note);
+    // Nothing was said to the other one yet
+    if (this.waiting.length && !this.asleep) return void this.start(false);
+    if (this.since !== null) {
+      this.items = settle(this.items);
+      this.asks = [];
+      this.since = null;
+      this.finish({ how: "stopped" });
+    }
+    void this.rest();
+  }
+  /** Keeps what a new process would forget. */
+  protected remember() {}
   /** Stops the answer even when the process did not get to start. */
   halt() {
     if (this.since === null) return;
@@ -353,7 +374,7 @@ export abstract class Chat {
       if (this.untrusted) this.loading = false;
       if (gone() || this.untrusted) return this.changed();
       const { project } = this.context;
-      await invoke("chat_open", { req: { id: this.id, cwd, project, opencode: this.agent === "opencode", session: this.session ?? null, budget: this.job?.budget ?? null }, output });
+      await invoke("chat_open", { req: { id: this.id, cwd, project, opencode: this.agent === "opencode", session: this.session ?? null, budget: this.job?.budget ?? null, account: this.context.account ?? null, moved: !!this.context.moved }, output });
       if (gone()) return void invoke("chat_kill", { id: this.id });
       this.hello(history || !this.started);
       this.started = true;
@@ -373,7 +394,10 @@ export abstract class Chat {
     this.ready = false;
     this.ended = /command not found: opencode|opencode: (command )?not found/.test(error)
       ? "O opencode não está instalado. Instale com: npm install -g opencode-ai"
-      : error;
+      : /unknown option '--allow-account-switch'/.test(error)
+        ? "Esta versão do Claude Code não continua conversas em outra conta. Atualize com: claude update"
+        : error;
+    this.trouble = troubleOf(error);
     this.since = null;
     this.asks = [];
     this.items = settle(this.items);
@@ -390,6 +414,7 @@ export abstract class Chat {
     const text = draft.text.trim();
     if (/^\/resume\b/.test(text)) return this.events.history();
     this.items = [...this.items, { kind: "user", id: next(), ...fromContent(toContent({ ...draft, text })) }];
+    this.trouble = null;
     this.since ??= Date.now();
     if (this.ready) this.deliver({ ...draft, text });
     else {
@@ -434,6 +459,14 @@ export class ClaudeChat extends Chat {
   readonly agent = "claude";
   /** When the plan's limit resets, once it stopped an answer. */
   private blocked: number | undefined;
+  private kept: { model: string; mode: Mode } | null = null;
+
+  protected remember() {
+    if (!this.models.length) return;
+    // The model an account starts with depends on its plan, so only a chosen one goes along
+    this.kept = { model: this.model === this.models[0].resolvedModel ? "" : this.model, mode: this.mode };
+    this.blocked = undefined;
+  }
 
   get modes() {
     const current = this.models.find((m) => m.resolvedModel === this.model && m.value !== "default") ?? this.models.find((m) => m.value === this.model);
@@ -481,7 +514,12 @@ export class ClaudeChat extends Chat {
         this.commands = (response.commands ?? [])
           .filter((c: any) => c.name && !c.name.startsWith("__"))
           .map((c: any) => ({ name: c.name, description: c.description ?? "", hint: c.argumentHint ?? "" }));
+        const { kept } = this;
+        this.kept = null;
+        if (kept) this.model = kept.model;
         this.model ||= this.models[0]?.resolvedModel ?? "";
+        if (kept?.model) this.control("set_model", { model: kept.model });
+        if (kept && !this.job && kept.mode !== this.mode) this.control("set_permission_mode", { mode: kept.mode });
         if (this.job) this.control("set_permission_mode", { mode: this.job.mode });
         this.opened();
       } else if (id.startsWith("set_model")) this.model = response?.model ?? this.model;
@@ -522,6 +560,7 @@ export class ClaudeChat extends Chat {
           : m.terminal_reason === "budget_exhausted" ? { how: "budget" }
           : this.blocked !== undefined || LIMIT.test(why) ? { how: "limit", text: why, until: this.blocked || undefined }
           : { how: "error", text: why };
+      this.trouble = ended?.how === "limit" ? { is: "limit", until: ended.until } : ended?.how === "error" ? troubleOf(why) : null;
       const last = this.items.at(-1);
       if (failed && why && !(last && "text" in last && last.text === why) && !(last?.kind === "notice")) this.items = [...this.items, { kind: "notice", id: next(), text: why, error: true }];
     } else if (m.isReplay && m.local_command_run?.command === "model") {

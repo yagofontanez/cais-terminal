@@ -1,6 +1,6 @@
 //! What changed in a project, and what to do about it: accept, discard, commit, push.
 //! "Accepted" is git's own index, so it survives closing the app and shows up in any other tool.
-use crate::{claude, system};
+use crate::{accounts, claude, system};
 use serde::Serialize;
 use serde_json::Value;
 use std::{
@@ -439,12 +439,13 @@ fn prompt(review: &Review, all: bool, recent: &str) -> String {
 }
 
 /// Runs in an empty folder and without tools: it only has to read the changes and answer.
-fn write_with_claude(dir: &Path, prompt: &str) -> Result<String, String> {
+fn write_with_claude(dir: &Path, prompt: &str, account: Option<&str>) -> Result<String, String> {
     let mut cmd = system::program("claude");
     cmd.args(["-p", "--model", "haiku", "--tools", "", "--no-session-persistence", "--strict-mcp-config", "--disable-slash-commands"])
         .args(["--setting-sources", "user", "--settings", r#"{"disableAllHooks":true}"#])
         .current_dir(dir)
         .envs(login_env());
+    accounts::env(account)?.apply(&mut cmd);
     for key in claude::LEAKED_ENV {
         cmd.env_remove(key);
     }
@@ -477,23 +478,23 @@ fn write_with_opencode(dir: &Path, prompt: &str, model: Option<&str>) -> Result<
 }
 
 /// A text by the agent, which sees only the prompt.
-pub fn ask(prompt: &str, opencode: bool, model: Option<&str>) -> Result<String, String> {
+pub fn ask(prompt: &str, opencode: bool, model: Option<&str>, account: Option<&str>) -> Result<String, String> {
     let dir = std::env::temp_dir().join("cais-message");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let dir = system::real(dir).map_err(|e| e.to_string())?;
-    let said = if opencode { write_with_opencode(&dir, prompt, model) } else { write_with_claude(&dir, prompt) }?;
+    let said = if opencode { write_with_opencode(&dir, prompt, model) } else { write_with_claude(&dir, prompt, account) }?;
     let text = clean(said.trim().trim_matches('`'));
     if text.is_empty() { Err("O agente não escreveu nada. Tente de novo.".into()) } else { Ok(text) }
 }
 
 /// Asks the agent for a message, in the style of the ones already in the repository.
 #[tauri::command(async)]
-pub fn git_message(root: String, all: bool, opencode: bool, model: Option<String>) -> Result<String, String> {
+pub fn git_message(root: String, all: bool, opencode: bool, model: Option<String>, account: Option<String>) -> Result<String, String> {
     let review = review(&root)?.ok_or("Esta pasta não é um repositório.")?;
     let recent = look(&root, &["log", "-12", "--no-merges", "--format=%B%x00"]).unwrap_or_default();
     let recent: Vec<String> = recent.split('\0').map(clean).filter(|m| !m.is_empty()).collect();
     let prompt = prompt(&review, all, cut(&recent.join("\n---\n"), 6_000));
-    ask(&prompt, opencode, model.as_deref())
+    ask(&prompt, opencode, model.as_deref(), account.as_deref())
 }
 
 #[cfg(test)]

@@ -9,7 +9,33 @@ mod os;
 
 pub use os::*;
 
-use std::{io, path::{Path, PathBuf}};
+use std::{fs::{File, OpenOptions}, io, path::{Path, PathBuf}, process::Command};
+
+/// What only the agent sees. It is set right before it, because the user's shell may set the same things.
+#[derive(Default, Debug)]
+pub struct Env {
+    pub set: Vec<(&'static str, String)>,
+    pub unset: &'static [&'static str],
+}
+
+impl Env {
+    /// For what runs without a shell in between.
+    pub fn apply(&self, cmd: &mut Command) {
+        for key in self.unset {
+            cmd.env_remove(key);
+        }
+        cmd.envs(self.set.iter().map(|(key, value)| (key, value)));
+    }
+}
+
+/// A new file nobody else on the computer can read.
+pub fn private(path: &Path) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)
+}
 
 pub fn home() -> PathBuf {
     std::env::home_dir().unwrap_or_default()

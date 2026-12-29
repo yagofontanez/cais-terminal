@@ -199,7 +199,7 @@ class Session {
     const { cols, rows } = this.term;
     try {
       marks = await invoke<boolean>("spawn", {
-        req: { id, cwd: cwd ?? root, root, project, session: kind === "claude" ? session : null, opencode: agent === "opencode", prompt: kind === "claude" ? first : null, light: !!this.context.theme.light, cols, rows },
+        req: { id, cwd: cwd ?? root, root, project, session: kind === "claude" ? session : null, opencode: agent === "opencode", prompt: kind === "claude" ? first : null, account: this.pane.account ?? null, light: !!this.context.theme.light, cols, rows },
         output,
       });
       if (this.disposed) return void invoke("kill", { id });

@@ -1,7 +1,8 @@
+use super::Env;
 use portable_pty::{CommandBuilder, MasterPty};
 use std::{
     os::unix::process::CommandExt,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, Command},
 };
 
@@ -24,11 +25,27 @@ fn quoted(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
 
+impl Env {
+    /// Goes before a command in a shell, whichever shell it is.
+    fn prefix(&self) -> String {
+        if self.set.is_empty() && self.unset.is_empty() {
+            return String::new();
+        }
+        let unset = self.unset.iter().map(|key| format!("-u {key} "));
+        let set = self.set.iter().map(|(key, value)| format!("{} ", quoted(&format!("{key}={value}"))));
+        format!("/usr/bin/env {}", unset.chain(set).collect::<String>())
+    }
+}
+
+pub fn link(target: &Path, link: &Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(target, link)
+}
+
 /// Runs through a login shell, because apps opened from the Finder don't get the user's PATH.
-pub fn agent(name: &str, args: &[&str]) -> Command {
+pub fn agent(name: &str, args: &[&str], env: &Env) -> Command {
     let args: Vec<String> = args.iter().map(|a| quoted(a)).collect();
     let mut cmd = Command::new(shell());
-    cmd.args(["-i", "-l", "-c", &format!("exec {name} {}", args.join(" "))]);
+    cmd.args(["-i", "-l", "-c", &format!("exec {}{name} {}", env.prefix(), args.join(" "))]);
     detach(&mut cmd);
     cmd
 }
@@ -89,8 +106,8 @@ pub fn shell_command() -> CommandBuilder {
 
 /// Runs an agent in a terminal, and leaving it drops into a normal shell instead of closing the pane.
 /// Values go by environment, so the text never goes through shell parsing.
-pub fn open_agent(cmd: &mut CommandBuilder, name: &str, args: &[(&str, Option<(&str, &str)>)]) {
-    let mut run = String::from(name);
+pub fn open_agent(cmd: &mut CommandBuilder, name: &str, args: &[(&str, Option<(&str, &str)>)], env: &Env) {
+    let mut run = env.prefix() + name;
     for (flag, value) in args {
         run += &format!(" {flag}");
         if let Some((key, value)) = value {

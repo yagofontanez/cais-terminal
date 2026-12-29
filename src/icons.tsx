@@ -43,6 +43,7 @@ export const ForwardIcon = () => <Icon><path d="M6.500 3.750 10.750 8 6.500 12.2
 export const ReloadIcon = () => <Icon><path d="M13 8a5 5 0 1 1-1.500-3.550M13 2.750v2.500h-2.500" /></Icon>;
 export const OutsideIcon = () => <Icon><path d="M9 3h4v4M13 3 7.500 8.500M11 9.500V12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h2.500" /></Icon>;
 export const EditIcon = () => <Icon><path d="M10.750 3.250 12.750 5.250 5.500 12.500l-2.750.750.750-2.750z" /></Icon>;
+export const AccountIcon = () => <Icon><circle cx="8" cy="5.500" r="2.750" /><path d="M2.750 13.500a5.250 5.250 0 0 1 10.500 0" /></Icon>;
 export const CoinIcon = () => <Icon><circle cx="8" cy="8" r="5.500" /><path d="M9.750 6.250C9.400 5.700 8.750 5.500 8 5.500c-1 0-1.750.450-1.750 1.250C6.250 8.500 9.750 7.500 9.750 9.250c0 .8-.75 1.250-1.750 1.250-.75 0-1.400-.2-1.750-.750M8 4.500v1M8 10.500v1" /></Icon>;
 export const OpenCodeIcon = () => <Icon><path d="M3.750 2.750h8.500v10.500h-8.500zM6.250 6.250h3.500v4.500h-3.500z" /></Icon>;
 export const AgentIcon = ({ of }: { of?: string }) => (of === "opencode" ? <OpenCodeIcon /> : <ClaudeIcon />);

@@ -22,6 +22,7 @@ A macOS and Windows terminal for working on many projects in one window, with Cl
 - The agents' radio: a voice says who finished or needs you, and you answer by voice without looking
 - Hold the right ⌥ key and speak: your words become the message, recognized on your Mac
 - Line up the next messages while the agent works
+- Keep several Claude accounts signed in and move a conversation from one to another, with everything already said
 - Let several agents work at once, each in its own copy of the project, then review and join or discard each copy
 - Missions: leave a list of tasks and agents work through it on their own, overnight if you want, within a cost limit
 - See the project's Vercel deployments, and send the log of a failed one to the agent
@@ -122,6 +123,13 @@ reopens. It runs without a terminal and exchanges JSON messages with Cais, which
 conversation to Claude's own terminal interface and back; there, its status comes from hooks passed with `--settings`.
 Cais never changes your Claude settings, and asks before running Claude in a folder it does not trust yet.
 
+Each extra Claude account is a folder in `~/.cais/accounts` with a login of its own, used through `CLAUDE_CONFIG_DIR`; Claude
+Code itself signs in and keeps the login. Conversations, skills, plugins and settings are links to the ones in `~/.claude`, so
+every account sees the same. On Windows, single files such as `settings.json` are copied when a conversation starts. Nothing
+switches by itself: you pick the account in the message box, in `⌘P`, or in the card that appears when the limit runs out. The
+first message after a switch reads the whole conversation again, so it uses more of the new account's limit. claude.ai connectors and the
+sign-ins of remote MCP servers belong to each account. Limits shown are the last ones Claude Code saved.
+
 opencode tabs run `opencode acp`, which speaks the [Agent Client Protocol](https://agentclientprotocol.com). Models, agents
 and permissions come from your opencode configuration; by default opencode edits files and runs commands without asking.
 In its own terminal interface, opencode does not report whether it is working or waiting.
@@ -188,6 +196,7 @@ calculated. Lyrics and weather use the internet, only once you turn them on: lyr
 | `src/Conversation.tsx`, `src/Composer.tsx`, `src/attachments.ts` | How a conversation looks, writing, attachments |
 | `src/output.ts`, `src/OutputCard.tsx` | What commands such as `/usage` answer |
 | `src-tauri/src/claude.rs` | Hooks, history and slash commands |
+| `src-tauri/src/accounts.rs`, `src/accounts.ts`, `src/AccountsDialog.tsx` | Several Claude accounts |
 | `src-tauri/src/git.rs`, `src/ReviewPanel.tsx` | Review, commit and push |
 | `src-tauri/src/work.rs` | Copies of the project: create, join, discard |
 | `src/missions.ts`, `src/MissionsDialog.tsx`, `src-tauri/src/awake.rs` | Missions, and keeping the computer awake |

@@ -1,4 +1,5 @@
 use crate::{
+    accounts,
     chat::Chats,
     claude,
     system::{self, Processes},
@@ -104,6 +105,8 @@ pub struct SpawnRequest {
     opencode: bool,
     /// Conversation to open. Always present for Claude.
     session: Option<String>,
+    /// Who Claude is signed in as.
+    account: Option<String>,
     /// Message the conversation starts with. Never saved, so it is sent once.
     prompt: Option<String>,
     /// The terminal has a light background.
@@ -154,7 +157,7 @@ pub fn spawn(
         let mut args = Vec::new();
         args.extend(req.session.as_deref().map(|s| ("--session", Some(("CAIS_SESSION", s)))));
         args.extend(prompt.map(|p| ("--prompt", Some(("CAIS_PROMPT", p)))));
-        system::open_agent(&mut cmd, "opencode", &args);
+        system::open_agent(&mut cmd, "opencode", &args, &system::Env::default());
     } else if let Some(session) = &req.session {
         let path = ptys.status_dir.join(&req.id);
         let resuming = claude::can_resume(cwd, session);
@@ -166,7 +169,7 @@ pub fn spawn(
         let settings = settings.to_string_lossy();
         let mut args = vec![(flag, Some(("CAIS_SESSION", session.as_str()))), ("--settings", Some(("CAIS_SETTINGS", &*settings)))];
         args.extend(prompt.map(|p| ("--", Some(("CAIS_PROMPT", p)))));
-        system::open_agent(&mut cmd, "claude", &args);
+        system::open_agent(&mut cmd, "claude", &args, &accounts::env(req.account.as_deref())?);
         status = Some(path);
     } else {
         marks = system::open_shell(&mut cmd, &ptys.integration).map_err(|e| e.to_string())?;

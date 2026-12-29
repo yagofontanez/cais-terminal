@@ -21,7 +21,7 @@ export async function writeReport(projects: Project[], period: Period) {
   if (report.writing || !projects.length) return;
   const range = rangeOf(period);
   const said = sayRange(range);
-  const { agent, opencodeModel } = getState();
+  const { agent, opencodeModel, account } = getState();
   set({ writing: true, error: "" });
   try {
     const { text, ...from } = await invoke<Written>("report", {
@@ -30,6 +30,7 @@ export async function writeReport(projects: Project[], period: Period) {
       name: said,
       opencode: agent === "opencode",
       model: opencodeModel ?? null,
+      account: account ?? null,
     });
     set({ text, from, said });
   } catch (error) {

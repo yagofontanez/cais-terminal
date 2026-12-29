@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod accounts;
 mod agenda;
 mod awake;
 mod chat;
@@ -111,6 +112,7 @@ fn main() {
     builder
         .setup(|app| {
             let dir = data_dir(app.handle())?;
+            app.manage(accounts::Signing::default());
             app.manage(chat::Chats::default());
             app.manage(pty::Ptys::new(&dir)?);
             app.manage(update::Updater::new());
@@ -129,6 +131,11 @@ fn main() {
             pty::kill,
             projects::list_candidates,
             projects::branches,
+            accounts::accounts,
+            accounts::account_login,
+            accounts::account_code,
+            accounts::account_cancel,
+            accounts::account_remove,
             chat::chat_open,
             chat::chat_send,
             chat::chat_kill,
@@ -200,6 +207,7 @@ fn main() {
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 app.state::<chat::Chats>().close_all();
+                accounts::account_cancel(app.state());
             }
         });
 }
