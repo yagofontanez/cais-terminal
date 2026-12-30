@@ -6,7 +6,7 @@ import { AccountsContent } from "./AccountsDialog";
 import { AmbientContent } from "./Ambient";
 import { DeploysContent } from "./DeploysDialog";
 import { ago, useHistory } from "./Home";
-import { AccountIcon, AgentIcon, AmbientIcon, BranchIcon, ClaudeIcon, CoinIcon, DeployIcon, FolderIcon, GalaxyIcon, GlobeIcon, HistoryIcon, MissionsIcon, MusicIcon, ReportIcon, ShellIcon, SplitIcon, ThemeIcon, TownIcon } from "./icons";
+import { AccountIcon, AgentIcon, AmbientIcon, BranchIcon, ClaudeIcon, CoinIcon, DeployIcon, FolderIcon, GalaxyIcon, DatabaseIcon, GlobeIcon, HistoryIcon, MissionsIcon, MusicIcon, ReportIcon, ShellIcon, SplitIcon, ThemeIcon, TownIcon } from "./icons";
 import { score } from "./search";
 import { play, SOUNDS, soundPlaying, stop } from "./sounds";
 import { isChat } from "./layout";
@@ -138,6 +138,7 @@ function Palette() {
           { key: "next", label: "Ir para a conversa que precisa de você", hint: keys("⌘J"), icon: <ClaudeIcon />, run: actions.nextAttention },
           { key: "review", label: "Revisar mudanças e fazer commit", hint: keys("⌘G"), icon: <BranchIcon />, run: () => actions.side("review") },
           { key: "preview", label: "Prévia do site", hint: keys("⌘E"), icon: <GlobeIcon />, run: () => actions.side("preview") },
+          { key: "data", label: "Banco de dados: ver as tabelas e perguntar", icon: <DatabaseIcon />, run: () => actions.side("data") },
           { key: "missions", label: "Missões: tarefas que os agentes pegam sozinhos", hint: keys("⌘I"), icon: <MissionsIcon />, run: () => actions.overlay({ type: "missions" }) },
           { key: "galaxy", label: "Galáxia: ver todos os projetos", hint: keys("⌘R"), icon: <GalaxyIcon />, run: () => actions.galaxy(true) },
           { key: "town", label: "Cidade do código: andar pelos arquivos do projeto", hint: keys("⌘."), icon: <TownIcon />, run: () => actions.town(true) },

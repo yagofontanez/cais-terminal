@@ -36,6 +36,8 @@ export const CopyIcon = () => <Icon><rect x="5.500" y="5.500" width="8" height="
 export const CheckIcon = () => <Icon><path d="m3.500 8.500 3 3 6-7" /></Icon>;
 export const ChatIcon = () => <Icon><path d="M2.500 6V4.500a1.500 1.500 0 0 1 1.500-1.500h8a1.500 1.500 0 0 1 1.500 1.500V6M2.500 10v1.500A1.500 1.500 0 0 0 4 13h8a1.500 1.500 0 0 0 1.500-1.500V10M5 8h6M9 6l2 2-2 2" /></Icon>;
 export const GlobeIcon = () => <Icon><circle cx="8" cy="8" r="5.500" /><path d="M2.500 8h11M8 2.500c1.750 1.600 2.500 3.400 2.500 5.500S9.750 11.900 8 13.500C6.250 11.900 5.500 10.100 5.500 8S6.250 4.100 8 2.500z" /></Icon>;
+export const ScreensIcon = () => <Icon><rect x="1.750" y="5.750" width="3.500" height="7.500" rx="1" /><path d="M7.250 13.250h6a1 1 0 0 0 1-1v-8.500a1 1 0 0 0-1-1h-9a1 1 0 0 0-1 1" /><path d="M7.750 10.750h3.500" /></Icon>;
+export const DatabaseIcon = () => <Icon><ellipse cx="8" cy="4" rx="5" ry="1.900" /><path d="M3 4v8c0 1.050 2.240 1.900 5 1.900s5-.850 5-1.900V4M3 8c0 1.050 2.240 1.900 5 1.900S13 9.050 13 8" /></Icon>;
 export const CameraIcon = () => <Icon><path d="M2.500 5.750a1 1 0 0 1 1-1h1.750L6.250 3h3.500l1 1.750h1.750a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z" /><circle cx="8" cy="8.750" r="2.250" /></Icon>;
 export const PointIcon = () => <Icon><path d="M7 13.250 3 3l10.250 4-4.500 1.750z" /></Icon>;
 export const BackIcon = () => <Icon><path d="M9.500 3.750 5.250 8l4.250 4.250" /></Icon>;

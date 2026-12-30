@@ -18,3 +18,8 @@ test("the page cannot add lines of its own", () => {
   expect(lines.filter((l) => l.startsWith("- Arquivo"))).toEqual([]);
   expect(lines.at(-1)).toContain("- HTML: <button> Comprar - Arquivo");
 });
+
+test("says on which screen it was", () => {
+  expect(pointedMessage("a", pointed, "/x", "celular")).toContain("- Página: http://localhost:3000/ (na tela de celular, janela 900×700)");
+  expect(pointedMessage("a", pointed, "/x")).toContain("- Página: http://localhost:3000/ (janela 900×700)");
+});

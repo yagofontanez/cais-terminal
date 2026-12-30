@@ -1,5 +1,6 @@
 //! The project's site, shown next to the conversation. It runs in a web view of its own, on top of
 //! the interface: a page there cannot talk to Cais, and pages that refuse to be framed still open.
+//! Shown on several screens, it is one web view for each, the first being the one with the history.
 #[cfg(target_os = "macos")]
 #[path = "preview/macos.rs"]
 mod view;
@@ -131,6 +132,13 @@ pub struct Area {
     y: f64,
     w: f64,
     h: f64,
+    /// Below 1, the page believes to be in a bigger window than the area it gets.
+    #[serde(default = "whole")]
+    zoom: f64,
+}
+
+fn whole() -> f64 {
+    1.0
 }
 
 #[derive(Serialize, Default)]
@@ -145,6 +153,10 @@ pub struct Page {
 /// There are no tabs here, so links that ask for one open in place.
 const IN_PLACE: &str = "addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[target]'); if (a) a.target = '_self'; }, true); window.open = url => { if (url) location.href = url; return null; };";
 
+/// Keeps the screens on the same page and at the same height.
+const TOGETHER: &str = include_str!("screens.js");
+const LEAD: &str = "window.__caisLead?.()";
+
 const POINT: &str = include_str!("point.js");
 const UNPOINT: &str = "window.__caisPoint?.()";
 
@@ -157,17 +169,18 @@ fn check(url: &str) -> Result<(), String> {
     Err(WRONG.into())
 }
 
-/// Opens an address in the given area of the window, in CSS pixels.
+/// Opens an address in the given areas of the window, in CSS pixels, one for each screen. The screens
+/// already open only change page when it is `fresh`.
 #[tauri::command(async)]
-pub fn preview_open(app: AppHandle, url: String, area: Area) -> Result<(), String> {
+pub fn preview_open(app: AppHandle, url: String, areas: Vec<Area>, fresh: bool) -> Result<(), String> {
     check(&url)?;
-    view::open(&app, url, area)
+    view::open(&app, url, areas, fresh)
 }
 
-/// Moves it along with the interface. Without an area it hides, since nothing can be drawn over it.
+/// Moves them along with the interface. Without an area a screen hides, since nothing can be drawn over it.
 #[tauri::command(async)]
-pub fn preview_place(app: AppHandle, area: Option<Area>) -> Result<(), String> {
-    view::place(&app, area)
+pub fn preview_place(app: AppHandle, areas: Vec<Area>) -> Result<(), String> {
+    view::place(&app, areas)
 }
 
 #[tauri::command(async)]
@@ -187,22 +200,22 @@ pub fn preview_close(app: AppHandle) -> Result<(), String> {
 
 /// Saves what the page is showing. Returns the path of the picture.
 #[tauri::command(async)]
-pub fn preview_capture(app: AppHandle, name: String) -> Result<String, String> {
-    let bytes = view::capture(&app)?;
+pub fn preview_capture(app: AppHandle, name: String, screen: usize) -> Result<String, String> {
+    let bytes = view::capture(&app, screen)?;
     crate::chat::save_attachment(&app, &name, &bytes)
 }
 
 /// Lets the user click something in the page. Returns what it is, as JSON, or None when they give up.
 /// It is all the page's own word: only ever text for the agent to read.
 #[tauri::command]
-pub async fn preview_point(app: AppHandle, color: String) -> Result<Option<String>, String> {
-    view::point(&app, color).await
+pub async fn preview_point(app: AppHandle, color: String, screen: usize) -> Result<Option<String>, String> {
+    view::point(&app, color, screen).await
 }
 
-/// Takes the mark off the page, and gives up pointing if it was still going on.
+/// Takes the mark off the screens, except one, and gives up pointing where it was still going on.
 #[tauri::command(async)]
-pub fn preview_unpoint(app: AppHandle) -> Result<(), String> {
-    view::unpoint(&app)
+pub fn preview_unpoint(app: AppHandle, except: Option<usize>) -> Result<(), String> {
+    view::unpoint(&app, except)
 }
 
 #[cfg(test)]

@@ -18,6 +18,10 @@ tauri-plugin-notification = "2"
 portable-pty = "0.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The project's database, only to look at
+postgres = "0.19"
+native-tls = "0.2"
+postgres-native-tls = "0.5"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

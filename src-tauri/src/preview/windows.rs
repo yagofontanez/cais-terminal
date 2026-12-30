@@ -1,4 +1,4 @@
-use super::{Area, Page, IN_PLACE, POINT, UNPOINT};
+use super::{Area, Page, IN_PLACE, LEAD, POINT, TOGETHER, UNPOINT};
 use serde_json::{json, Value};
 use std::{
     cell::{Cell, RefCell},
@@ -36,6 +36,7 @@ struct View {
     host: HWND,
     /// What to open as soon as the page exists.
     url: String,
+    zoom: Cell<f64>,
     loading: Rc<Cell<bool>>,
     /// None while Windows creates it.
     page: Option<(ICoreWebView2Controller, ICoreWebView2)>,
@@ -43,7 +44,7 @@ struct View {
 
 thread_local! {
     /// Lives on the main thread, like every view.
-    static VIEW: RefCell<Option<View>> = const { RefCell::new(None) };
+    static VIEWS: RefCell<Vec<View>> = const { RefCell::new(Vec::new()) };
 }
 
 fn text(e: windows::core::Error) -> String {
@@ -51,7 +52,7 @@ fn text(e: windows::core::Error) -> String {
 }
 
 impl View {
-    fn place(&self, area: Option<Area>, scale: f64) {
+    fn place(&self, area: Option<&Area>, scale: f64) {
         let Some(area) = area else {
             let _ = unsafe { SetWindowPos(self.host, None, 0, 0, 0, 0, SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
             return;
@@ -63,6 +64,7 @@ impl View {
             let round = pixels(24.0);
             SetWindowRgn(self.host, Some(CreateRoundRectRgn(0, 0, w + 1, h + 1, round, round)), true);
         }
+        self.zoom.set(area.zoom);
         self.fill();
     }
 
@@ -72,12 +74,18 @@ impl View {
         unsafe {
             let _ = GetClientRect(self.host, &mut bounds);
             let _ = controller.SetBounds(bounds);
+            let _ = controller.SetZoomFactor(self.zoom.get());
         }
     }
 
     fn navigate(&self) -> Result<(), String> {
         let Some((_, web)) = &self.page else { return Ok(()) };
         unsafe { web.Navigate(&HSTRING::from(self.url.as_str())) }.map_err(text)
+    }
+
+    fn run(&self, script: &str) {
+        let Some((_, web)) = &self.page else { return };
+        let _ = unsafe { web.ExecuteScript(&HSTRING::from(script), None) };
     }
 }
 
@@ -93,13 +101,17 @@ impl Drop for View {
 }
 
 /// Runs on the main thread and brings the answer back. Commands that use it must not be on that thread.
-fn with_view<T: Send + Default + 'static>(app: &AppHandle, run: impl FnOnce(&View) -> T + Send + 'static) -> Result<T, String> {
+fn with_views<T: Send + 'static>(app: &AppHandle, run: impl FnOnce(&[View]) -> T + Send + 'static) -> Result<T, String> {
     let (tx, rx) = mpsc::channel();
     app.run_on_main_thread(move || {
-        let _ = tx.send(VIEW.with_borrow(|v| v.as_ref().map(run).unwrap_or_default()));
+        let _ = tx.send(VIEWS.with_borrow(|v| run(v)));
     })
     .map_err(|e| e.to_string())?;
     rx.recv().map_err(|e| e.to_string())
+}
+
+fn with_view<T: Send + Default + 'static>(app: &AppHandle, screen: usize, run: impl FnOnce(&View) -> T + Send + 'static) -> Result<T, String> {
+    with_views(app, move |views| views.get(screen).map(run).unwrap_or_default())
 }
 
 fn scale(app: &AppHandle) -> f64 {
@@ -110,6 +122,7 @@ fn prepare(controller: ICoreWebView2Controller, loading: Rc<Cell<bool>>) -> wind
     unsafe {
         let web = controller.CoreWebView2()?;
         web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(IN_PLACE), None)?;
+        web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(TOGETHER), None)?;
         let done = loading.clone();
         let starting = NavigationStartingEventHandler::create(Box::new(move |_, _| {
             loading.set(true);
@@ -128,19 +141,20 @@ fn prepare(controller: ICoreWebView2Controller, loading: Rc<Cell<bool>>) -> wind
 /// Windows answers later, on this same thread; `tx` is told then.
 fn create(environment: &ICoreWebView2Environment, host: HWND, tx: Sender<Result<(), String>>) -> Result<(), String> {
     let handler = CreateCoreWebView2ControllerCompletedHandler::create(Box::new(move |result, controller| {
-        let answer = VIEW.with_borrow_mut(|slot| {
+        let answer = VIEWS.with_borrow_mut(|views| {
             // Closed, or even opened again, while it was being created
-            let Some(view) = slot.as_mut().filter(|v| v.host == host) else {
+            let Some(at) = views.iter().position(|v| v.host == host) else {
                 if let Some(controller) = controller {
                     let _ = unsafe { controller.Close() };
                 }
                 return Ok(());
             };
+            let view = &mut views[at];
             let made = result.and_then(|_| prepare(controller.ok_or_else(windows::core::Error::empty)?, view.loading.clone()));
             match made {
                 Ok(page) => view.page = Some(page),
                 Err(e) => {
-                    *slot = None;
+                    views.remove(at);
                     return Err(text(e));
                 }
             }
@@ -153,76 +167,108 @@ fn create(environment: &ICoreWebView2Environment, host: HWND, tx: Sender<Result<
     unsafe { environment.CreateCoreWebView2Controller(host, &handler) }.map_err(text)
 }
 
-pub fn open(app: &AppHandle, url: String, area: Area) -> Result<(), String> {
+pub fn open(app: &AppHandle, url: String, areas: Vec<Area>, fresh: bool) -> Result<(), String> {
     let window = app.get_webview_window("main").ok_or("sem janela")?;
     let parent = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
     let scale = scale(app);
+    let screens = areas.len();
     let (tx, rx) = mpsc::channel();
     window
         .with_webview(move |webview| {
-            let run = |tx: Sender<Result<(), String>>| -> Result<bool, String> {
-                VIEW.with_borrow_mut(|slot| {
-                    if let Some(view) = slot {
-                        view.url = url;
+            let parent = HWND(parent as *mut _);
+            VIEWS.with_borrow_mut(|views| {
+                views.truncate(areas.len());
+                for (i, area) in areas.iter().enumerate() {
+                    if let Some(view) = views.get_mut(i) {
                         view.place(Some(area), scale);
-                        return view.navigate().map(|_| true);
+                        let went = if fresh {
+                            view.url = url.clone();
+                            view.navigate()
+                        } else {
+                            Ok(())
+                        };
+                        let _ = tx.send(went);
+                        continue;
                     }
-                    let style = WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS;
-                    let parent = HWND(parent as *mut _);
-                    let host = unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), PCWSTR::null(), style, 0, 0, 1, 1, Some(parent), None, None, None) }
-                        .map_err(text)?;
-                    let view = View { host, url, loading: Rc::new(Cell::new(true)), page: None };
-                    view.place(Some(area), scale);
-                    create(&webview.environment(), host, tx)?;
-                    *slot = Some(view);
-                    Ok(false)
-                })
-            };
-            match run(tx.clone()) {
-                Ok(true) => drop(tx.send(Ok(()))),
-                Ok(false) => {}
-                Err(e) => drop(tx.send(Err(e))),
-            }
+                    let make = || -> Result<View, String> {
+                        let style = WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS;
+                        let host = unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), PCWSTR::null(), style, 0, 0, 1, 1, Some(parent), None, None, None) }
+                            .map_err(text)?;
+                        let view = View { host, url: url.clone(), zoom: Cell::new(area.zoom), loading: Rc::new(Cell::new(true)), page: None };
+                        view.place(Some(area), scale);
+                        create(&webview.environment(), host, tx.clone())?;
+                        Ok(view)
+                    };
+                    match make() {
+                        Ok(view) => views.push(view),
+                        Err(e) => {
+                            let _ = tx.send(Err(e));
+                            return;
+                        }
+                    }
+                }
+            });
         })
         .map_err(|e| e.to_string())?;
-    rx.recv_timeout(Duration::from_secs(20)).map_err(|_| "A prévia não respondeu.")?
+    // One answer for each screen
+    for _ in 0..screens {
+        rx.recv_timeout(Duration::from_secs(20)).map_err(|_| "A prévia não respondeu.")??;
+    }
+    Ok(())
 }
 
-pub fn place(app: &AppHandle, area: Option<Area>) -> Result<(), String> {
+pub fn place(app: &AppHandle, areas: Vec<Area>) -> Result<(), String> {
     let scale = scale(app);
-    with_view(app, move |view| view.place(area, scale))
+    with_views(app, move |views| views.iter().enumerate().for_each(|(i, view)| view.place(areas.get(i), scale)))
 }
 
 pub fn go(app: &AppHandle, to: String) -> Result<(), String> {
-    with_view(app, move |view| {
-        let Some((_, web)) = &view.page else { return };
-        let _ = unsafe {
-            match to.as_str() {
-                "back" => web.GoBack(),
-                "forward" => web.GoForward(),
-                _ => web.Reload(),
+    with_views(app, move |views| {
+        let Some(first) = views.first() else { return };
+        let Some((_, web)) = &first.page else { return };
+        // Only the first one walks through the history: each has its own, and the others follow it
+        match to.as_str() {
+            "back" => {
+                first.run(LEAD);
+                let _ = unsafe { web.GoBack() };
             }
-        };
+            "forward" => {
+                first.run(LEAD);
+                let _ = unsafe { web.GoForward() };
+            }
+            _ => views.iter().filter_map(|v| v.page.as_ref()).for_each(|(_, web)| drop(unsafe { web.Reload() })),
+        }
     })
 }
 
 pub fn page(app: &AppHandle) -> Result<Page, String> {
-    with_view(app, |view| {
-        let Some((_, web)) = &view.page else { return Page { url: view.url.clone(), loading: true, ..Page::default() } };
-        let (mut url, mut title) = (PWSTR::null(), PWSTR::null());
-        let (mut back, mut forward) = Default::default();
-        unsafe {
-            let _ = web.Source(&mut url);
-            let _ = web.DocumentTitle(&mut title);
-            let _ = web.CanGoBack(&mut back);
-            let _ = web.CanGoForward(&mut forward);
+    with_views(app, |views| {
+        let Some(first) = views.first() else { return Page::default() };
+        let mut page = Page {
+            url: first.url.clone(),
+            loading: views.iter().any(|v| v.page.is_none() || v.loading.get()),
+            ..Page::default()
+        };
+        if let Some((_, web)) = &first.page {
+            let (mut url, mut title) = (PWSTR::null(), PWSTR::null());
+            let (mut back, mut forward) = Default::default();
+            unsafe {
+                let _ = web.Source(&mut url);
+                let _ = web.DocumentTitle(&mut title);
+                let _ = web.CanGoBack(&mut back);
+                let _ = web.CanGoForward(&mut forward);
+            }
+            page.url = take_pwstr(url);
+            page.title = take_pwstr(title);
+            page.back = back.as_bool();
+            page.forward = forward.as_bool();
         }
-        Page { url: take_pwstr(url), title: take_pwstr(title), loading: view.loading.get(), back: back.as_bool(), forward: forward.as_bool() }
+        page
     })
 }
 
 pub fn close(app: &AppHandle) -> Result<(), String> {
-    app.run_on_main_thread(|| drop(VIEW.take())).map_err(|e| e.to_string())
+    app.run_on_main_thread(|| drop(VIEWS.take())).map_err(|e| e.to_string())
 }
 
 fn read(stream: &IStream) -> Option<Vec<u8>> {
@@ -243,9 +289,9 @@ fn read(stream: &IStream) -> Option<Vec<u8>> {
 }
 
 /// What the page is showing, as a PNG.
-pub fn capture(app: &AppHandle) -> Result<Vec<u8>, String> {
+pub fn capture(app: &AppHandle, screen: usize) -> Result<Vec<u8>, String> {
     let (tx, rx) = mpsc::channel();
-    let open = with_view(app, move |view| {
+    let open = with_view(app, screen, move |view| {
         let Some((_, web)) = &view.page else { return false };
         let Some(stream) = (unsafe { SHCreateMemStream(None) }) else { return false };
         let picture = stream.clone();
@@ -267,12 +313,12 @@ fn answered(result: &str) -> Option<String> {
     Some(result["result"]["value"].as_str()?.into())
 }
 
-pub async fn point(app: &AppHandle, color: String) -> Result<Option<String>, String> {
+pub async fn point(app: &AppHandle, color: String, screen: usize) -> Result<Option<String>, String> {
     let (tx, mut rx) = tauri::async_runtime::channel(1);
     // Of the ways to run a script here, only this one waits for its answer
     let script = format!("(async (color) => {{\n{POINT}\n}})({})", json!(color));
     let asked = json!({ "expression": script, "awaitPromise": true, "returnByValue": true }).to_string();
-    let open = with_view(app, move |view| {
+    let open = with_view(app, screen, move |view| {
         let Some((_, web)) = &view.page else { return false };
         let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, answer| {
             let _ = tx.try_send(result.ok().and_then(|_| answered(&answer)));
@@ -295,9 +341,6 @@ pub async fn point(app: &AppHandle, color: String) -> Result<Option<String>, Str
     Ok(found)
 }
 
-pub fn unpoint(app: &AppHandle) -> Result<(), String> {
-    with_view(app, |view| {
-        let Some((_, web)) = &view.page else { return };
-        let _ = unsafe { web.ExecuteScript(&HSTRING::from(UNPOINT), None) };
-    })
+pub fn unpoint(app: &AppHandle, except: Option<usize>) -> Result<(), String> {
+    with_views(app, move |views| views.iter().enumerate().filter(|(i, _)| Some(*i) != except).for_each(|(_, view)| view.run(UNPOINT)))
 }

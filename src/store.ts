@@ -15,7 +15,7 @@ import { nameOf } from "./platform";
 export type Tab = { id: string; root: Node; active: string };
 /** What Cais remembers about a copy. That it exists, and what is in it, git tells. */
 export type Task = Work & { title?: string; session?: string; agent?: Pane["agent"] };
-export type Project = { id: string; path: string; name: string; corona: number; /** What is in its sky; Saturn when not chosen. */ body?: Body; tabs: Tab[]; activeTab: string | null; /** Agents may run here without asking first. */ trusted?: boolean; /** Who its new conversations are signed in as, once chosen; "" is the login of the user's terminal. */ account?: string; /** Last address seen in the preview. */ preview?: string; tasks?: Task[] };
+export type Project = { id: string; path: string; name: string; corona: number; /** What is in its sky; Saturn when not chosen. */ body?: Body; tabs: Tab[]; activeTab: string | null; /** Agents may run here without asking first. */ trusted?: boolean; /** Who its new conversations are signed in as, once chosen; "" is the login of the user's terminal. */ account?: string; /** Last address seen in the preview. */ preview?: string; /** Which of its databases the user let Cais look at. */ database?: string; tasks?: Task[] };
 export type Info = { process?: string; busy: boolean; cwd?: string; status?: string; session?: string };
 export type Activity = "waiting" | "working" | "done" | null;
 export type City = { name: string; region: string; latitude: number; longitude: number };
@@ -99,7 +99,7 @@ export type State = {
   overlay: Overlay;
   finding: boolean;
   /** What is open next to the conversation. */
-  side: "review" | "preview" | null;
+  side: "review" | "preview" | "data" | null;
   /** Files changed in the folder on screen. */
   changes: number;
   /** Goes up each time an agent finishes. */
@@ -418,7 +418,7 @@ export const actions = {
     markSeen();
     void refreshChanges();
   },
-  updateProject(id: string, patch: Partial<Pick<Project, "name" | "corona" | "body" | "trusted" | "preview" | "account">>) {
+  updateProject(id: string, patch: Partial<Pick<Project, "name" | "corona" | "body" | "trusted" | "preview" | "account" | "database">>) {
     setProject(id, (p) => ({ ...p, ...patch }));
     if (patch.corona !== undefined) actions.restyle();
   },

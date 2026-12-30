@@ -3,7 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useMeeting } from "./agenda";
 import { AGENTS } from "./chat";
 import { moving, useDeploys } from "./deploys";
-import { BranchIcon, CallIcon, ChatIcon, ClaudeIcon, CloseIcon, CopiesIcon, DeployIcon, GlobeIcon, HistoryIcon, MissionsIcon, MaximizeIcon, MinimizeIcon, ShellIcon, SidebarIcon, SplitIcon, TownIcon } from "./icons";
+import { BranchIcon, CallIcon, ChatIcon, ClaudeIcon, CloseIcon, CopiesIcon, DeployIcon, DatabaseIcon, GlobeIcon, HistoryIcon, MissionsIcon, MaximizeIcon, MinimizeIcon, ShellIcon, SidebarIcon, SplitIcon, TownIcon } from "./icons";
 import { isChat } from "./layout";
 import { dollars } from "./money";
 import { actions, agentOf, currentPane, currentProject, paneTitle, type Project, rootOf, useStore } from "./store";
@@ -98,6 +98,7 @@ export function Header() {
               <button className="tool" aria-label={toggle} title={toggle} onClick={() => actions.toggleView()}><ChatIcon /></button>
             )}
             <button className="tool" aria-label="Prévia do site" title={keys("Prévia do site (⌘E)")} aria-pressed={state.side === "preview"} onClick={() => actions.side("preview")}><GlobeIcon /></button>
+            <button className="tool" aria-label="Banco de dados" title="Banco de dados do projeto" aria-pressed={state.side === "data"} onClick={() => actions.side("data")}><DatabaseIcon /></button>
             <button className="tool" aria-label="Nova conversa" title={keys("Nova conversa (⌘N)")} onClick={() => actions.home()}><ClaudeIcon /></button>
             <button className="tool" aria-label="Novo terminal" title={keys("Novo terminal (⌘T)")} onClick={() => actions.newTab("shell")}><ShellIcon /></button>
             <button className="tool" aria-label="Dividir" title={keys("Dividir (⌘D)")} onClick={() => actions.split("row")}><SplitIcon /></button>

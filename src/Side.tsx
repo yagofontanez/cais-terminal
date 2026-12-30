@@ -1,9 +1,10 @@
 import type { PointerEvent } from "react";
+import { DataPanel } from "./DataPanel";
 import { PreviewPanel } from "./PreviewPanel";
 import { ReviewPanel } from "./ReviewPanel";
 import { actions, currentPane, type Project, rootOf, useStore } from "./store";
 
-/** What sits next to the conversation: the changes or the site. */
+/** What sits next to the conversation: the changes, the site or the database. */
 export function Side({ project }: { project: Project }) {
   const state = useStore();
   const { side, sideWidth } = state;
@@ -24,7 +25,9 @@ export function Side({ project }: { project: Project }) {
         onPointerMove={move}
         onDoubleClick={() => actions.resizeSide(0.46)}
       />
-      {side === "review" ? <ReviewPanel key={root} project={project} work={pane?.work} /> : <PreviewPanel key={project.id} project={project} root={root} />}
+      {side === "review" ? <ReviewPanel key={root} project={project} work={pane?.work} />
+        : side === "data" ? <DataPanel key={project.id} project={project} />
+        : <PreviewPanel key={project.id} project={project} root={root} />}
     </div>
   );
 }

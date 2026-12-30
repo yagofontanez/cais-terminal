@@ -13,7 +13,9 @@ A macOS and Windows terminal for working on many projects in one window, with Cl
 - Attach images, PDFs and other files: drag them in, paste them or use the clip button
 - Review what changed, accept or discard each part, then commit and push without leaving the app
 - See your local site next to the conversation and send a picture of it to the agent
+- The same site on a phone, a tablet and a computer, side by side and scrolling together
 - Point at something on that site and say what to change: the agent gets the element, a picture and, when it can be found, the file
+- The project's database next to the conversation, only to read: look at the tables, or ask "which orders failed today?" in plain words
 - Each project has its own sky: Saturn, the Moon, Jupiter or a black hole, drawn live in its color
 - Open conversations run along the rings, and each finished one leaves a star: every project draws its own constellation
 - The galaxy: zoom out and every project is a planet, larger the more you use it; click one to fly to it
@@ -163,6 +165,16 @@ The preview finds servers started from inside the project's folder. The page run
 to Cais. When you point at an element, Cais reads it from the page, and looks for its source file in what React, Vue, Svelte and
 Astro leave there in development. Without that, the agent gets the element and the picture.
 
+On three screens, each is the site in a window 390, 820 and 1280 wide, made smaller to fit. They follow the one you are using:
+its scroll and its address, within the same site. Clicks and what you type are not repeated, so nothing is sent three times. They
+show the layout for each size, not the browser of a real phone.
+
+The database is found in the project's `.env` files: a `postgres://` address, or a Supabase project with a `SUPABASE_ACCESS_TOKEN`.
+Cais connects only after you say so, and the key stays in the file. It cannot write: on Supabase the questions run as a user that
+can only read, and on Postgres in a read-only transaction that is always undone, with a limit of 15 seconds. To turn a question into
+a query, the agent gets the question and the names, types and notes of the tables and columns, and at times the options of a column, such
+as the kinds of status. It does not get the rows, unless you attach them to the conversation.
+
 The stars are the project's conversation history, up to 150 from each agent. Click one to open it again.
 
 Costs come from the agents' own counts, at the API's list prices. With a subscription they are an estimate, not a charge.
@@ -202,6 +214,8 @@ calculated. Lyrics and weather use the internet, only once you turn them on: lyr
 | `src/missions.ts`, `src/MissionsDialog.tsx`, `src-tauri/src/awake.rs` | Missions, and keeping the computer awake |
 | `src-tauri/src/vercel.rs`, `src/deploys.ts`, `src/DeploysDialog.tsx` | Vercel deployments |
 | `src-tauri/src/preview.rs`, `src/PreviewPanel.tsx` | Site preview |
+| `src-tauri/src/screens.js` | Keeps the screens of the preview together |
+| `src-tauri/src/db.rs`, `src/data.ts`, `src/DataPanel.tsx` | The project's database |
 | `src-tauri/src/point.js`, `src/point.ts` | Pointing at an element of the site |
 | `src/stars.ts`, `src/Heavens.tsx` | Conversations in orbit and constellations |
 | `src/galaxy.ts`, `src/GalaxyView.tsx` | The galaxy: where each planet goes and its size |

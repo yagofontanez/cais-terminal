@@ -1,8 +1,8 @@
-use super::{Area, Page, IN_PLACE, POINT, UNPOINT, WRONG};
+use super::{Area, Page, IN_PLACE, LEAD, POINT, TOGETHER, UNPOINT, WRONG};
 use objc2::{rc::Retained, runtime::AnyObject, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSView};
-use objc2_foundation::{NSDictionary, NSError, NSPoint, NSRect, NSSize, NSString, NSURLRequest, NSURL};
-use objc2_web_kit::{WKContentWorld, WKUserScript, WKUserScriptInjectionTime, WKWebView, WKWebViewConfiguration};
+use objc2_foundation::{NSDictionary, NSError, NSNumber, NSPoint, NSRect, NSSize, NSString, NSURLRequest, NSURL};
+use objc2_web_kit::{WKContentWorld, WKSnapshotConfiguration, WKUserScript, WKUserScriptInjectionTime, WKWebView, WKWebViewConfiguration};
 use std::{cell::RefCell, sync::mpsc, time::Duration};
 use tauri::{AppHandle, Manager};
 
@@ -14,7 +14,7 @@ impl From<Area> for NSRect {
 
 thread_local! {
     /// Lives on the main thread, like every view.
-    static VIEW: RefCell<Option<Retained<WKWebView>>> = const { RefCell::new(None) };
+    static VIEWS: RefCell<Vec<Retained<WKWebView>>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Runs on the main thread and brings the answer back. Commands that use it must not be on that thread.
@@ -29,8 +29,24 @@ fn on_main<T: Send + 'static>(app: &AppHandle, run: impl FnOnce(MainThreadMarker
     rx.recv().map_err(|e| e.to_string())
 }
 
-fn with_view<T: Send + Default + 'static>(app: &AppHandle, run: impl FnOnce(&WKWebView) -> T + Send + 'static) -> Result<T, String> {
-    on_main(app, |_| VIEW.with_borrow(|v| v.as_deref().map(run).unwrap_or_default()))
+fn with_view<T: Send + Default + 'static>(app: &AppHandle, screen: usize, run: impl FnOnce(&WKWebView) -> T + Send + 'static) -> Result<T, String> {
+    on_main(app, move |_| VIEWS.with_borrow(|v| v.get(screen).map(|v| run(v)).unwrap_or_default()))
+}
+
+fn with_views<T: Send + 'static>(app: &AppHandle, run: impl FnOnce(&[Retained<WKWebView>]) -> T + Send + 'static) -> Result<T, String> {
+    on_main(app, |_| VIEWS.with_borrow(|v| run(v)))
+}
+
+fn put(view: &WKWebView, area: Option<&Area>) {
+    if let Some(area) = area {
+        view.setFrame((*area).into());
+        unsafe { view.setPageZoom(area.zoom) };
+    }
+    view.setHidden(area.is_none());
+}
+
+fn run(view: &WKWebView, script: &str) {
+    unsafe { view.evaluateJavaScript_completionHandler(&NSString::from_str(script), None) }
 }
 
 fn request(url: &str) -> Result<Retained<NSURLRequest>, String> {
@@ -40,13 +56,15 @@ fn request(url: &str) -> Result<Retained<NSURLRequest>, String> {
 fn create(mtm: MainThreadMarker, parent: &NSView, area: Area) -> Retained<WKWebView> {
     unsafe {
         let config = WKWebViewConfiguration::new(mtm);
-        let script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly(
-            WKUserScript::alloc(mtm),
-            &NSString::from_str(IN_PLACE),
-            WKUserScriptInjectionTime::AtDocumentStart,
-            false,
-        );
-        config.userContentController().addUserScript(&script);
+        for (source, main_only) in [(IN_PLACE, false), (TOGETHER, true)] {
+            let script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly(
+                WKUserScript::alloc(mtm),
+                &NSString::from_str(source),
+                WKUserScriptInjectionTime::AtDocumentStart,
+                main_only,
+            );
+            config.userContentController().addUserScript(&script);
+        }
         let view = WKWebView::initWithFrame_configuration(WKWebView::alloc(mtm), area.into(), &config);
         // Safari's inspector opens on it, as in any browser used for development
         view.setInspectable(true);
@@ -61,7 +79,7 @@ fn create(mtm: MainThreadMarker, parent: &NSView, area: Area) -> Retained<WKWebV
     }
 }
 
-pub fn open(app: &AppHandle, url: String, area: Area) -> Result<(), String> {
+pub fn open(app: &AppHandle, url: String, areas: Vec<Area>, fresh: bool) -> Result<(), String> {
     request(&url)?;
     let window = app.get_webview_window("main").ok_or("sem janela")?;
     let (tx, rx) = mpsc::channel();
@@ -71,11 +89,20 @@ pub fn open(app: &AppHandle, url: String, area: Area) -> Result<(), String> {
                 let mtm = MainThreadMarker::new().ok_or("fora da thread principal")?;
                 // The interface is itself a view with the origin at the top, so its pixels are ours
                 let parent = unsafe { &*(webview.inner() as *const NSView) };
-                VIEW.with_borrow_mut(|slot| {
-                    let view = slot.get_or_insert_with(|| create(mtm, parent, area));
-                    view.setFrame(area.into());
-                    view.setHidden(false);
-                    unsafe { view.loadRequest(&*request(&url)?) };
+                VIEWS.with_borrow_mut(|views| {
+                    for extra in views.drain(areas.len().min(views.len())..) {
+                        extra.removeFromSuperview();
+                    }
+                    for (i, area) in areas.iter().enumerate() {
+                        let new = i == views.len();
+                        if new {
+                            views.push(create(mtm, parent, *area));
+                        }
+                        put(&views[i], Some(area));
+                        if new || fresh {
+                            unsafe { views[i].loadRequest(&*request(&url)?) };
+                        }
+                    }
                     Ok(())
                 })
             };
@@ -85,43 +112,47 @@ pub fn open(app: &AppHandle, url: String, area: Area) -> Result<(), String> {
     rx.recv().map_err(|e| e.to_string())?
 }
 
-pub fn place(app: &AppHandle, area: Option<Area>) -> Result<(), String> {
-    with_view(app, move |view| {
-        if let Some(area) = area {
-            view.setFrame(area.into());
-        }
-        view.setHidden(area.is_none());
-    })
+pub fn place(app: &AppHandle, areas: Vec<Area>) -> Result<(), String> {
+    with_views(app, move |views| views.iter().enumerate().for_each(|(i, view)| put(view, areas.get(i))))
 }
 
 pub fn go(app: &AppHandle, to: String) -> Result<(), String> {
-    with_view(app, move |view| unsafe {
-        match to.as_str() {
-            "back" => drop(view.goBack()),
-            "forward" => drop(view.goForward()),
-            _ => drop(view.reloadFromOrigin()),
+    with_views(app, move |views| {
+        let Some(first) = views.first() else { return };
+        unsafe {
+            // Only the first one walks through the history: each has its own, and the others follow it
+            match to.as_str() {
+                "back" => {
+                    run(first, LEAD);
+                    first.goBack();
+                }
+                "forward" => {
+                    run(first, LEAD);
+                    first.goForward();
+                }
+                _ => views.iter().for_each(|view| drop(view.reloadFromOrigin())),
+            }
         }
     })
 }
 
 pub fn page(app: &AppHandle) -> Result<Page, String> {
-    with_view(app, |view| unsafe {
-        Page {
-            url: view.URL().and_then(|u| u.absoluteString()).map(|s| s.to_string()).unwrap_or_default(),
-            title: view.title().map(|s| s.to_string()).unwrap_or_default(),
-            loading: view.isLoading(),
-            back: view.canGoBack(),
-            forward: view.canGoForward(),
+    with_views(app, |views| {
+        let Some(first) = views.first() else { return Page::default() };
+        unsafe {
+            Page {
+                url: first.URL().and_then(|u| u.absoluteString()).map(|s| s.to_string()).unwrap_or_default(),
+                title: first.title().map(|s| s.to_string()).unwrap_or_default(),
+                loading: views.iter().any(|v| v.isLoading()),
+                back: first.canGoBack(),
+                forward: first.canGoForward(),
+            }
         }
     })
 }
 
 pub fn close(app: &AppHandle) -> Result<(), String> {
-    on_main(app, |_| {
-        if let Some(view) = VIEW.take() {
-            view.removeFromSuperview();
-        }
-    })
+    on_main(app, |_| VIEWS.take().iter().for_each(|view| view.removeFromSuperview()))
 }
 
 fn png(image: &NSImage) -> Option<Vec<u8>> {
@@ -131,13 +162,20 @@ fn png(image: &NSImage) -> Option<Vec<u8>> {
 }
 
 /// What the page is showing, as a PNG.
-pub fn capture(app: &AppHandle) -> Result<Vec<u8>, String> {
+pub fn capture(app: &AppHandle, screen: usize) -> Result<Vec<u8>, String> {
     let (tx, rx) = mpsc::channel();
-    let open = with_view(app, move |view| {
+    let open = with_view(app, screen, move |view| {
         let done = block2::RcBlock::new(move |image: *mut NSImage, _: *mut NSError| {
             let _ = tx.send(unsafe { image.as_ref() }.and_then(png));
         });
-        unsafe { view.takeSnapshotWithConfiguration_completionHandler(None, &done) };
+        unsafe {
+            // A page shown smaller than it is comes out in its own size, or nobody could read it
+            let config = MainThreadMarker::new().map(|mtm| WKSnapshotConfiguration::new(mtm));
+            if let Some(config) = &config {
+                config.setSnapshotWidth(Some(&NSNumber::new_f64((view.frame().size.width / view.pageZoom()).round())));
+            }
+            view.takeSnapshotWithConfiguration_completionHandler(config.as_deref(), &done);
+        }
         true
     })?;
     if !open {
@@ -146,11 +184,11 @@ pub fn capture(app: &AppHandle) -> Result<Vec<u8>, String> {
     rx.recv_timeout(Duration::from_secs(10)).ok().flatten().ok_or("Não foi possível capturar a página.".into())
 }
 
-pub async fn point(app: &AppHandle, color: String) -> Result<Option<String>, String> {
+pub async fn point(app: &AppHandle, color: String, screen: usize) -> Result<Option<String>, String> {
     let (tx, mut rx) = tauri::async_runtime::channel(1);
     let open = on_main(app, move |mtm| {
-        VIEW.with_borrow(|slot| {
-            let Some(view) = slot.as_deref() else { return false };
+        VIEWS.with_borrow(|views| {
+            let Some(view) = views.get(screen) else { return false };
             let done = block2::RcBlock::new(move |answer: *mut AnyObject, _: *mut NSError| {
                 let text = unsafe { answer.as_ref() }.and_then(|a| a.downcast_ref::<NSString>()).map(|s| s.to_string());
                 let _ = tx.try_send(text);
@@ -171,7 +209,7 @@ pub async fn point(app: &AppHandle, color: String) -> Result<Option<String>, Str
     let found = rx.recv().await.flatten();
     if found.is_some() {
         // The click left the keyboard with the page, and now comes the writing
-        with_view(app, |view| {
+        with_view(app, screen, |view| {
             if let (Some(window), Some(ours)) = (view.window(), unsafe { view.superview() }) {
                 window.makeFirstResponder(Some(&ours));
             }
@@ -180,6 +218,6 @@ pub async fn point(app: &AppHandle, color: String) -> Result<Option<String>, Str
     Ok(found)
 }
 
-pub fn unpoint(app: &AppHandle) -> Result<(), String> {
-    with_view(app, |view| unsafe { view.evaluateJavaScript_completionHandler(&NSString::from_str(UNPOINT), None) })
+pub fn unpoint(app: &AppHandle, except: Option<usize>) -> Result<(), String> {
+    with_views(app, move |views| views.iter().enumerate().filter(|(i, _)| Some(*i) != except).for_each(|(_, view)| run(view, UNPOINT)))
 }

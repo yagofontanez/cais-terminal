@@ -163,6 +163,23 @@ da página à mensagem. A página roda separada, sem acesso ao Cais.
 **Apontar** deixa você clicar num elemento do site e dizer o que mudar. O agente recebe o elemento, a imagem com ele marcado e,
 quando dá para descobrir, o arquivo: o Cais lê o que React, Vue, Svelte e Astro deixam na página em desenvolvimento.
 
+**Três telas** mostra o site no celular, no tablet e no computador, lado a lado, em janelas de 390, 820 e 1280 de largura reduzidas para
+caber. Elas seguem a que você está usando, na rolagem e no endereço, dentro do mesmo site. Cliques e textos digitados não se repetem,
+para nada ser enviado três vezes. Dá para apontar em qualquer uma, e o agente fica sabendo em qual foi; Capturar anexa as três. Elas
+mostram o layout de cada tamanho, não o navegador de um celular de verdade.
+
+## Banco de dados
+
+O botão do banco, no topo, mostra as tabelas do projeto ao lado da conversa e responde perguntas em português, como "quais pedidos
+falharam hoje?". O Cais procura nos arquivos `.env` do projeto um endereço `postgres://` ou um projeto do Supabase com
+`SUPABASE_ACCESS_TOKEN`, e só conecta depois que você clica em Ligar. A chave continua no arquivo.
+
+É só leitura: no Supabase, as consultas rodam com um usuário que só pode ler; no Postgres, em uma transação de leitura que é sempre
+desfeita, com limite de 15 segundos. Aparecem até 200 linhas.
+
+Quem monta a consulta é o agente. Ele recebe a pergunta e os nomes, tipos e comentários das tabelas e colunas, e às vezes as opções de
+uma coluna, como os tipos de status. As linhas ele não vê, a não ser que você clique em Levar para a conversa.
+
 ## Céu dos agentes
 
 Na tela inicial, cada conversa aberta corre pelo anel do planeta, ou em volta dele, na cor do projeto: brilha enquanto trabalha, pulsa quando espera você e vira
@@ -278,6 +295,8 @@ sai do disco quando terminam.
 - `src-tauri/src/web.rs`, `src/sky.ts`, `src/lyrics.ts` e `src/Verse.tsx`: clima, Lua e letra
 - `src/sounds.ts` e `src/Ambient.tsx`: sons e janela Ambiente
 - `src-tauri/src/preview.rs` e `src/PreviewPanel.tsx`: prévia do site
+- `src-tauri/src/screens.js`: mantém as telas da prévia juntas
+- `src-tauri/src/db.rs`, `src/data.ts` e `src/DataPanel.tsx`: banco de dados do projeto
 - `src-tauri/src/point.js` e `src/point.ts`: apontar um elemento do site
 - `src/stars.ts` e `src/Heavens.tsx`: conversas em órbita e constelações
 - `src/galaxy.ts` e `src/GalaxyView.tsx`: galáxia

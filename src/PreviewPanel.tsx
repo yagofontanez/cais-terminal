@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fromPaths } from "./attachments";
 import { deliverToAgent, sendToAgent } from "./deliver";
 import { MicButton, useDictation, VoiceProblem } from "./Dictation";
-import { BackIcon, CameraIcon, CheckIcon, CloseIcon, ForwardIcon, OutsideIcon, PointIcon, ReloadIcon, SendIcon, ShellIcon } from "./icons";
+import { BackIcon, CameraIcon, CheckIcon, CloseIcon, ForwardIcon, OutsideIcon, PointIcon, ReloadIcon, ScreensIcon, SendIcon, ShellIcon } from "./icons";
 import { nameOfPointed, type Pointed, pointedMessage } from "./point";
 import { actions, getState, type Project, useStore } from "./store";
 import { keys, mac } from "./platform";
@@ -14,7 +14,17 @@ type Server = { port: number; process: string; page: boolean };
 type Page = { url: string; title: string; loading: boolean; back: boolean; forward: boolean };
 
 /** The page is drawn by macOS over the interface; this is what it is showing. */
-let shown: { project: string } | null = null;
+let shown: { project: string; url: string; screens: number } | null = null;
+/** Shown on three screens at once. `before` is how wide the panel was. */
+let three: { before: number } | null = null;
+
+/** The computer is the first web view, the one that is there with a single screen too. */
+const SCREENS = [
+  { is: "celular", name: "Celular", view: 1, w: 390, h: 844, share: 24 },
+  { is: "tablet", name: "Tablet", view: 2, w: 820, h: 1180, share: 31 },
+  { is: "computador", name: "Computador", view: 0, w: 1280, h: 800, share: 45 },
+];
+const WIDE = 0.72;
 
 const portOf = (url: string) => {
   try {
@@ -32,14 +42,14 @@ export function address(typed: string) {
   return /^(localhost|127\.|\[|[\w-]+\.local\b)/.test(text) ? `http://${text}` : `https://${text}`;
 }
 
-const pictureName = (url: string) => {
+const pictureName = (url: string, screen?: string) => {
   const { host, pathname } = new URL(url);
-  return `${`${host}${pathname}`.replace(/[^\w.-]+/g, "-").replace(/-+$/, "")}.png`;
+  return `${`${host}${pathname}`.replace(/[^\w.-]+/g, "-").replace(/-+$/, "")}${screen ? `-${screen}` : ""}.png`;
 };
 
 const VOICE = "pointed";
 /** What to do with the element that was clicked. */
-function Request({ pointed, busy, send, close }: { pointed: Pointed; busy: boolean; send: (said: string) => void; close: () => void }) {
+function Request({ pointed, screen, busy, send, close }: { pointed: Pointed; screen?: string; busy: boolean; send: (said: string) => void; close: () => void }) {
   const [said, setSaid] = useState("");
   const [focused, setFocused] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -49,7 +59,7 @@ function Request({ pointed, busy, send, close }: { pointed: Pointed; busy: boole
   const { what, text } = nameOfPointed(pointed);
   return (
     <form className="request" onSubmit={(e) => (e.preventDefault(), said.trim() && !speaking && !busy && send(said))}>
-      <p title={pointed.file ?? pointed.selector}><PointIcon /><b>{what}</b>{text && <span>{text}</span>}</p>
+      <p title={pointed.file ?? pointed.selector}><PointIcon /><b>{what}</b>{text && <span>{text}</span>}{screen && <small>{screen}</small>}</p>
       <div>
         <textarea
           ref={field}
@@ -92,25 +102,50 @@ export function PreviewPanel({ project, root }: { project: Project; root: string
   const [error, setError] = useState<string | null>(null);
   const [taking, setTaking] = useState(false);
   const [taken, setTaken] = useState(false);
+  const [several, setSeveral] = useState(!!three);
   const frame = useRef<HTMLDivElement>(null);
 
-  const area = () => {
-    const { x, y, width: w, height: h } = frame.current!.getBoundingClientRect();
-    return { x, y, w, h };
+  /** Where each web view goes, in their order. */
+  const areas = () => {
+    const slots = [...frame.current!.querySelectorAll<HTMLElement>("[data-view]")].sort((a, b) => Number(a.dataset.view) - Number(b.dataset.view));
+    return (slots.length ? slots : [frame.current!]).map((el) => {
+      const { x, y, width: w, height: h } = el.getBoundingClientRect();
+      return { x, y, w, h, zoom: el.dataset.width ? w / Number(el.dataset.width) : 1 };
+    });
   };
-  const go = async (url: string) => {
-    setTyped(null);
+  const show = async (url: string, fresh: boolean) => {
     setError(null);
     try {
-      await invoke("preview_open", { url, area: area() });
-      shown = { project: project.id };
-      // Opened over a dialog, or after the panel left the screen
-      if (getState().overlay || !frame.current) void invoke("preview_place", { area: null });
+      const slots = areas();
+      await invoke("preview_open", { url, areas: slots, fresh });
+      shown = { project: project.id, url, screens: slots.length };
+      // Opened over a dialog or after the panel left the screen; and the panel can have changed size meanwhile
+      void invoke("preview_place", { areas: getState().overlay || !frame.current ? [] : areas() });
       setOpen(true);
     } catch (e) {
       setError(String(e));
     }
   };
+  const go = (url: string) => {
+    setTyped(null);
+    return show(url, true);
+  };
+  const toggle = () => {
+    unpoint();
+    if (three) {
+      // Whoever changed the width in the meantime keeps it
+      if (getState().sideWidth === WIDE) actions.resizeSide(three.before);
+      three = null;
+    } else {
+      three = { before: getState().sideWidth };
+      if (three.before < WIDE) actions.resizeSide(WIDE);
+    }
+    setSeveral(!!three);
+  };
+  // A screen opens once its place is there, on the page the others are showing
+  useLayoutEffect(() => {
+    if (open && shown && shown.screens !== areas().length) void show(page?.url || shown.url, false);
+  }, [open, several]);
 
   // Finds the site, and notices when its server stops or comes back
   const alive = useRef<boolean | null>(null);
@@ -172,23 +207,26 @@ export function PreviewPanel({ project, root }: { project: Project; root: string
   const visible = open && !overlay;
   useLayoutEffect(() => {
     if (!visible) return;
-    const place = () => void invoke("preview_place", { area: area() });
+    const place = () => void invoke("preview_place", { areas: areas() });
     place();
     const observer = new ResizeObserver(place);
     observer.observe(frame.current!);
+    for (const slot of frame.current!.querySelectorAll("[data-view]")) observer.observe(slot);
     window.addEventListener("resize", place);
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", place);
-      void invoke("preview_place", { area: null });
+      void invoke("preview_place", { areas: [] });
     };
-  }, [visible, sidebar, sideWidth]);
+  }, [visible, sidebar, sideWidth, several]);
 
   const capture = async () => {
     setTaking(true);
     setError(null);
     try {
-      deliverToAgent(await invoke<string>("preview_capture", { name: pictureName(page!.url) }));
+      if (several) {
+        for (const { is, view } of SCREENS) deliverToAgent(await invoke<string>("preview_capture", { name: pictureName(page!.url, is), screen: view }));
+      } else deliverToAgent(await invoke<string>("preview_capture", { name: pictureName(page!.url), screen: 0 }));
       setTaken(true);
       setTimeout(() => setTaken(false), 3000);
     } catch (e) {
@@ -199,6 +237,7 @@ export function PreviewPanel({ project, root }: { project: Project; root: string
   };
   const [pointing, setPointing] = useState(false);
   const [pointed, setPointed] = useState<Pointed | null>(null);
+  const [at, setAt] = useState<(typeof SCREENS)[number] | null>(null);
   const unpoint = () => {
     setPointing(false);
     setPointed(null);
@@ -210,9 +249,14 @@ export function PreviewPanel({ project, root }: { project: Project; root: string
     setPointing(true);
     try {
       const color = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
-      const found = await invoke<string | null>("preview_point", { color });
+      // The first screen to answer is the one that was clicked, or where Esc was pressed
+      const screens = several ? SCREENS : [null];
+      const [found, screen] = await Promise.race(screens.map(async (s) => [await invoke<string | null>("preview_point", { color, screen: s?.view ?? 0 }), s] as const));
+      if (several) void invoke("preview_unpoint", { except: found ? screen!.view : null });
+      setAt(screen);
       if (found) setPointed(JSON.parse(found));
     } catch (e) {
+      void invoke("preview_unpoint");
       setError(String(e));
     } finally {
       setPointing(false);
@@ -236,8 +280,8 @@ export function PreviewPanel({ project, root }: { project: Project; root: string
     setTaking(true);
     setError(null);
     try {
-      const attachments = await fromPaths([await invoke<string>("preview_capture", { name: pictureName(pointed!.url) })]);
-      sendToAgent({ text: pointedMessage(said, pointed!, root), attachments });
+      const attachments = await fromPaths([await invoke<string>("preview_capture", { name: pictureName(pointed!.url, at?.is), screen: at?.view ?? 0 })]);
+      sendToAgent({ text: pointedMessage(said, pointed!, root, at?.is), attachments });
       unpoint();
     } catch (e) {
       setError(String(e));
@@ -246,6 +290,7 @@ export function PreviewPanel({ project, root }: { project: Project; root: string
     }
   };
   const close = () => {
+    if (three) toggle();
     shown = null;
     void invoke("preview_close");
     actions.side(null);
@@ -271,21 +316,28 @@ export function PreviewPanel({ project, root }: { project: Project; root: string
           />
         </form>
         <button className="tool" aria-label="Abrir no navegador" title="Abrir no navegador" disabled={!current} onClick={() => void openUrl(current)}><OutsideIcon /></button>
+        <button className="tool" aria-label="Três telas" title={several ? "Voltar a uma tela só" : "Ver no celular, no tablet e no computador"} aria-pressed={several} onClick={toggle}><ScreensIcon /></button>
         <button className="tool" aria-label="Apontar um elemento" title="Apontar um elemento e pedir uma mudança" aria-pressed={pointing || !!pointed} disabled={!open || taking || !page?.url} onClick={() => void point()}><PointIcon /></button>
-        <button className="shoot" disabled={!open || taking || !page?.url} title="Anexa uma imagem da página à conversa" onClick={() => void capture()}><CameraIcon /> Capturar</button>
+        <button className="shoot" disabled={!open || taking || !page?.url} title={several ? "Anexa à conversa uma imagem de cada tela" : "Anexa uma imagem da página à conversa"} onClick={() => void capture()}><CameraIcon /> Capturar</button>
         <button className="tool" aria-label="Fechar" title={keys("Fechar (⌘E)")} onClick={close}><CloseIcon /></button>
       </header>
       {error && <p className="strip" role="alert"><span>{error}</span></p>}
       {pointing && <p className="strip" role="status"><PointIcon /><span>Clique no que você quer mudar. Esc desiste.</span></p>}
-      {pointed && <Request pointed={pointed} busy={taking} send={(said) => void ask(said)} close={unpoint} />}
-      {taken && <p className="strip" role="status"><CheckIcon /><span>Imagem anexada à conversa.</span></p>}
+      {pointed && <Request pointed={pointed} screen={at?.name} busy={taking} send={(said) => void ask(said)} close={unpoint} />}
+      {taken && <p className="strip" role="status"><CheckIcon /><span>{several ? "Imagens anexadas" : "Imagem anexada"} à conversa.</span></p>}
       {open && stopped && <p className="strip" role="status"><span className="signal" data-is="working" /><span>O servidor parou. A página recarrega quando ele voltar.</span></p>}
       {open && !!others.length && (
         <div className="ports">
           {others.map((s) => <button key={s.port} onClick={() => void go(`http://localhost:${s.port}/`)}>{s.port}<small>{s.process}</small></button>)}
         </div>
       )}
-      <div className="page" ref={frame} data-open={open || undefined}>
+      <div className="page" ref={frame} data-open={open || undefined} data-screens={(open && several) || undefined}>
+        {open && several && SCREENS.map(({ is, name, view, w, h, share }) => (
+          <figure key={is} style={{ flexGrow: share }}>
+            <figcaption>{name}<small>{w}</small></figcaption>
+            <div data-view={view} data-width={w} style={{ aspectRatio: `${w} / ${h}` }} />
+          </figure>
+        ))}
         {!open && (
           <div className="nothing">
             {servers === null ? <p>Procurando o site deste projeto</p> : (

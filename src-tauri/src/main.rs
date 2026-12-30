@@ -5,6 +5,7 @@ mod agenda;
 mod awake;
 mod chat;
 mod claude;
+mod db;
 mod git;
 mod music;
 mod opencode;
@@ -160,6 +161,10 @@ fn main() {
             git::git_commit,
             git::git_push,
             git::git_message,
+            db::db_sources,
+            db::db_tables,
+            db::db_run,
+            db::db_ask,
             preview::preview_servers,
             preview::preview_open,
             preview::preview_place,
