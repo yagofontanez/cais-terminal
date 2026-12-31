@@ -1,0 +1,29 @@
+---
+import { REPO } from "../lib/links";
+---
+<section id="participar">
+  <h2>O código também é seu</h2>
+  <div class="below">
+    <p>O código inteiro está no GitHub, com licença MIT. Conte o que quebrou, peça o que falta ou mande a sua ideia pronta.</p>
+    <div class="actions">
+      <a class="button main" href={REPO}>Abrir no GitHub</a>
+      <a class="button" href={`${REPO}/issues`}>Contar um problema</a>
+    </div>
+    <footer>Feito por Yago Fontanez</footer>
+  </div>
+</section>
+
+<style>
+  section { --y: 43svh; --r: min(33svh, 22vw); position: relative; height: 100svh; min-height: 640px; text-align: center; }
+  h2 { position: absolute; left: 50%; top: calc(var(--y) - var(--r) * .32); width: calc(var(--r) * 1.55); font-size: calc(var(--r) * .19); transform: translate(-50%, -50%); }
+  .below { position: absolute; inset: auto var(--side) 4svh; display: grid; justify-items: center; gap: 20px; }
+  .below p { max-width: 56ch; text-wrap: balance; }
+  .actions { justify-content: center; }
+  footer { color: var(--muted); font-size: 14px; }
+  @media (max-height: 779px) { section { --y: 40svh; --r: min(28svh, 22vw); min-height: 560px; } }
+  @media (max-width: 819px) {
+    section { height: auto; min-height: 100svh; padding: 48svh var(--side) 40px; }
+    h2 { position: static; width: auto; font-size: clamp(1.75rem, 8vw, 2.6rem); transform: none; }
+    .below { position: static; margin-top: 18px; }
+  }
+</style>

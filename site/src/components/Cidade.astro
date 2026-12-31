@@ -1,0 +1,128 @@
+---
+import { ownFiles } from "../lib/files";
+const files = ownFiles();
+---
+<section id="cidade">
+  <canvas id="city" aria-hidden="true"></canvas>
+  <div id="signs" aria-hidden="true"></div>
+  <div class="words">
+    <h2>Esta cidade é o código do Cais</h2>
+    <p class="lead">Pastas são bairros e arquivos são prédios, mais altos quanto maiores. São {files.length} arquivos do próprio projeto, e a luz sobe de onde um agente está mexendo. Arraste para girar.</p>
+  </div>
+  <script type="application/json" id="files" set:html={JSON.stringify(files)} />
+</section>
+
+<script>
+  import { createSkyline } from "../../../src/skyline";
+  import { accentOf, corona } from "../../../src/theme";
+  import { overlook, planTown, projected, type TownFile, type View } from "../../../src/town";
+  import { look, onLook } from "../lib/look";
+  import { SKIES } from "../lib/skies";
+
+  const section = document.getElementById("cidade")!;
+  const canvas = document.querySelector<HTMLCanvasElement>("#city")!;
+  const signs = document.getElementById("signs")!;
+  const plan = planTown(JSON.parse(document.getElementById("files")!.textContent!) as TownFile[]);
+  /** Where the agents of the example are. */
+  const AT = new Map([["src/Composer.tsx", "Claude escrevendo"], ["src-tauri/src/preview.rs", "opencode lendo"]]);
+  const sign = (text: string, kind: string) => {
+    const el = document.createElement("span");
+    el.textContent = text;
+    el.dataset.kind = kind;
+    signs.append(el);
+    return el;
+  };
+  const districts = plan.districts.filter((d) => d.name).map((d) => ({ d, el: sign(d.name, "district") }));
+  const workers = plan.buildings.filter((b) => AT.has(b.path)).map((b) => ({ b, el: sign(`${AT.get(b.path)} ${b.name}`, "worker") }));
+
+  function follow(view: View) {
+    const size = city!.size as { x: number; y: number; w: number; h: number };
+    // They are written over the canvas, and the city is only in a part of it
+    const put = (el: HTMLElement, x: number, y: number) => (el.style.transform = `translate(${size.x + x}px, ${size.y + y}px) translate(-50%, -50%)`);
+    const taken: { x: number; y: number; w: number }[] = [];
+    for (const { b, el } of workers) {
+      const at = projected(view, size, [b.x + b.w / 2, b.y + b.h, b.z + b.d / 2]);
+      const half = el.offsetWidth / 2 + 12;
+      let [x, y] = [Math.min(size.w - half, Math.max(half, at.x)), at.y - 34];
+      if (taken.some((t) => Math.abs(t.x - x) < (t.w + half * 2) / 2 && Math.abs(t.y - y) < 34)) y = Math.min(...taken.map((t) => t.y)) - 38;
+      taken.push({ x, y, w: half * 2 });
+      put(el, x, y);
+    }
+    for (const { d, el } of districts) {
+      const at = projected(view, size, [d.x + d.w / 2, d.y + d.h, d.z + d.d]);
+      const w = d.name.length * 7 + 26;
+      const fits = at.far > 0 && at.scale * d.w > Math.min(w, 90) && at.x > w / 2 && at.x < size.w - w / 2 && !taken.some((t) => Math.abs(t.x - at.x) < (t.w + w) / 2 && Math.abs(t.y - at.y) < 28);
+      el.hidden = !fits;
+      if (!fits) continue;
+      taken.push({ x: at.x, y: at.y, w });
+      put(el, at.x, at.y);
+    }
+  }
+
+  const city = createSkyline(canvas, follow);
+  if (!city) section.dataset.plain = "";
+  else {
+    let turned = 0;
+    let shown = false;
+    /** Scrolling goes around the city, and so does dragging. */
+    const face = () => {
+      const { top, height } = section.getBoundingClientRect();
+      const passed = Math.max(-1, Math.min(1, top / height));
+      const { w, h } = city.size;
+      const view = overlook({ x: 0, z: 0, w: plan.w, d: plan.d }, { w, h }, 0.62 + passed * 0.5 + turned);
+      city.look({ ...view, far: view.far * (w < 820 ? 0.66 : 0.86) });
+    };
+    const place = () => {
+      const [w, h] = [canvas.clientWidth, canvas.clientHeight];
+      // Its middle a little lower than in the app, since the words are above
+      const wide = w >= 1020;
+      city.place(wide ? { x: w * 0.24, y: h * 0.12, w: w * 0.8, h: h * 0.9 } : { x: 0, y: h * 0.2, w, h: h * 0.84 });
+      if (shown) face();
+    };
+    const paint = () => {
+      const own = corona(SKIES.cidade.corona as number);
+      city.paint(look.theme, own, accentOf(own, look.theme));
+    };
+    paint();
+    place();
+    onLook(paint);
+    new ResizeObserver(place).observe(canvas);
+    window.addEventListener("scroll", () => shown && face(), { passive: true });
+    // The buildings rise when they are first seen, and nobody works while they are not
+    new IntersectionObserver(([{ isIntersecting }]) => {
+      const first = isIntersecting && !city.plan.buildings.length;
+      shown = isIntersecting;
+      if (first) city.build(plan);
+      if (shown) face();
+      city.light(new Map(shown ? workers.map(({ b }) => [b.path, 1]) : []));
+    }, { threshold: 0.12 }).observe(section);
+
+    let from: { x: number; turned: number } | null = null;
+    canvas.addEventListener("pointerdown", (e) => {
+      from = { x: e.clientX, turned };
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!from) return;
+      turned = from.turned - (e.clientX - from.x) * 0.006;
+      face();
+    });
+    for (const end of ["pointerup", "pointercancel"] as const) canvas.addEventListener(end, () => (from = null));
+  }
+</script>
+
+<style>
+  section { position: relative; height: 118svh; min-height: 720px; overflow: hidden; --fade: linear-gradient(transparent, #000 16%, #000 84%, transparent); }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: pan-y; -webkit-mask-image: var(--fade); mask-image: var(--fade); }
+  canvas:active { cursor: grabbing; }
+  .words { position: relative; max-width: calc(1240px + var(--side) * 2); margin-inline: auto; padding: 17svh var(--side) 0; pointer-events: none; }
+  h2 { max-width: 14ch; }
+  .lead { max-width: 46ch; color: var(--text); text-shadow: 0 0 10px var(--canvas), 0 0 3px var(--canvas); }
+  #signs { position: absolute; inset: 0; pointer-events: none; }
+  #signs :global(span) { position: absolute; top: 0; left: 0; padding: 2px 9px; border-radius: 7px; background: color-mix(in srgb, var(--canvas) 72%, transparent); color: var(--muted); font-size: 13px; white-space: nowrap; }
+  #signs :global([data-kind="worker"]) { z-index: 1; padding: 5px 12px; background: var(--accent); color: var(--deep); font-weight: 550; }
+  #signs :global([hidden]) { display: none; }
+  section[data-plain] { height: auto; min-height: 0; padding-bottom: 96px; }
+  section[data-plain] canvas { display: none; }
+  @media (max-width: 819px) { .words { padding-top: 13svh; } }
+</style>

@@ -1,0 +1,85 @@
+---
+import { CLIENTS } from "../../../src/client";
+const grandma = CLIENTS.find((c) => c.id === "grandma")!;
+const ways = [
+  { id: "apontar", name: "Apontar", text: "Clique em qualquer parte do site e diga o que mudar. O agente recebe o elemento, uma foto dele e, quando dá para achar, o arquivo." },
+  { id: "desenhar", name: "Desenhar", text: "Risque setas, caixas e bilhetes por cima do site. O agente transforma o desenho em código." },
+  { id: "cliente", name: "Cliente difícil", text: "Chame um cliente com pressa, uma avó ou um desconfiado. Ele lê o site, reclama em voz alta, e você manda o agente resolver." },
+  { id: "telas", name: "Três telas", text: "Celular, tablet e computador lado a lado, rolando juntos." },
+];
+---
+<section id="previa" class="place">
+  <div class="inner">
+    <h2>Mostre no próprio site o que você quer mudar</h2>
+    <p class="lead">O site que você está fazendo abre ao lado da conversa. Em vez de explicar onde fica o botão, aponte para ele.</p>
+    <div class="choices" role="tablist" aria-label="Formas de usar a prévia" id="ways">
+      {ways.map((w, i) => <button role="tab" id={`tab-${w.id}`} aria-controls={w.id} aria-selected={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1}>{w.name}</button>)}
+    </div>
+    {ways.map((w, i) => (
+      <div class="way" role="tabpanel" id={w.id} aria-labelledby={`tab-${w.id}`} hidden={i !== 0}>
+        <p>{w.text}</p>
+        <div class="stage" aria-hidden="true">
+          {(w.id === "telas" ? ["phone", "tablet", "wide"] : ["wide"]).map((size) => (
+            <div class:list={["shop", size]}>
+              <b>Casa Flora</b>
+              <div class="hero"><strong>Plantas que cabem no seu apartamento</strong><em class:list={{ aimed: w.id === "apontar" }}>Ver plantas</em></div>
+              <div class="shelf"><i></i><i></i><i></i></div>
+            </div>
+          ))}
+          {w.id === "apontar" && <div class="point"><p>Deixa esse botão maior e verde</p></div>}
+          {w.id === "desenhar" && (
+            <>
+              <svg viewBox="0 0 800 420"><path d="M214 268C330 330 470 300 548 196M548 196l-34 12M548 196l-4 36" /><path d="M566 96c60-14 150-10 178 6 8 36 4 84-6 108-54 10-130 10-170-2-10-34-8-84-2-112z" /></svg>
+              <p class="note">o botão vai aqui, com uma foto grande</p>
+            </>
+          )}
+          {w.id === "cliente" && (
+            <div class="client"><svg viewBox="0 0 32 32">{grandma.face.map((d) => <path d={d} />)}</svg><p>Meu filho, onde eu vejo o preço? Tenho medo de apertar aí e comprar sem querer.</p></div>
+          )}
+        </div>
+      </div>
+    ))}
+  </div>
+</section>
+
+<script>
+  import { tabs } from "../lib/tabs";
+  tabs(document.getElementById("ways")!);
+</script>
+
+<style>
+  h2 { max-width: 17ch; }
+  .choices { margin: 40px 0 0 -16px; }
+  .way > p { max-width: 62ch; min-height: 3.2em; margin: 14px 0 24px; }
+  /* The site being made is somebody else's, so it has colors of its own */
+  .stage { position: relative; display: flex; gap: 20px; align-items: end; aspect-ratio: 800 / 420; max-width: 800px; container-type: inline-size; }
+  .shop { flex: 1; display: grid; grid-template-rows: auto 1fr auto; height: 100%; padding: 3cqw 4cqw; overflow: hidden; border-radius: 12px; background: #f3f6ef; color: #1d2b20; font-size: 1.9cqw; line-height: 1.2; }
+  .shop b { font-weight: 650; }
+  .hero { display: grid; align-content: center; justify-items: start; gap: 2cqw; }
+  .hero strong { max-width: 11em; font-size: 4.6cqw; font-weight: 600; line-height: 1.08; letter-spacing: -.02em; }
+  .hero em { padding: .55em 1em; border-radius: 6px; background: #d9e0d3; font-style: normal; }
+  .shelf { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.6cqw; }
+  .shelf i { height: 6cqw; border-radius: 6px 6px 0 0; background: #c3d3bb; }
+  .shelf i:nth-child(2) { background: #a9c3a4; } .shelf i:nth-child(3) { background: #d8cfb4; }
+  .shop.tablet { flex: 0 0 27%; height: 84%; padding: 2.4cqw; font-size: 1.6cqw; } .shop.tablet strong { font-size: 3cqw; }
+  .shop.phone { flex: 0 0 15%; height: 66%; padding: 1.6cqw; border-radius: 16px; font-size: 1.4cqw; } .shop.phone strong { font-size: 2cqw; }
+  .phone .shelf { grid-template-columns: 1fr 1fr; } .phone .shelf i:last-child { display: none; }
+
+  .aimed { outline: 2px solid #e0245e; outline-offset: 5px; }
+  .point p, .client p { border-radius: 14px; background: var(--raise); color: var(--text); font-size: max(14px, 1.8cqw); line-height: 1.4; box-shadow: 0 14px 40px #0006; }
+  .point p { position: absolute; left: 24%; top: 56%; padding: 10px 16px; }
+  .stage > svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #e0245e; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+  .note { position: absolute; left: 72%; top: 25%; width: 19%; color: #e0245e; font-size: max(13px, 2.1cqw); font-weight: 600; line-height: 1.25; }
+  .client { position: absolute; right: 4%; bottom: 8%; display: flex; gap: 14px; align-items: end; width: min(60%, 440px); }
+  .client svg { flex: none; width: 60px; padding: 8px; border-radius: 50%; background: var(--accent); fill: none; stroke: var(--deep); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .client p { padding: 12px 16px; border-bottom-left-radius: 4px; }
+  @media (max-width: 819px) {
+    .choices { margin-top: 28px; }
+    .stage { aspect-ratio: 4 / 3.4; gap: 10px; }
+    .way > p { min-height: 6.4em; }
+    .hero strong { font-size: 6.4cqw; } .shop.wide { font-size: 3cqw; }
+    .point p { left: 6%; top: 69%; }
+    .client { right: 3%; width: 90%; }
+    #telas .shop.wide { font-size: 1.9cqw; } #telas .wide strong { font-size: 4cqw; }
+  }
+</style>

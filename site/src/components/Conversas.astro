@@ -1,0 +1,64 @@
+---
+const more = [
+  ["Revise antes de aceitar", "Veja o que mudou, aceite ou descarte cada parte, faça o commit e envie, tudo na mesma tela."],
+  ["Mande arquivos", "Arraste imagens, PDFs e outros arquivos para a conversa, ou cole direto."],
+  ["Deixe mensagens na fila", "Escreva os próximos pedidos enquanto o agente trabalha. Ele segue na ordem."],
+  ["Use mais de uma conta", "Guarde vários logins do Claude e passe a conversa de um para o outro sem perder nada."],
+];
+---
+<section id="conversas" class="place">
+  <div class="inner">
+    <div class="words">
+      <h2>Uma conversa que dá gosto de ler</h2>
+      <p class="lead">O Cais desenha as conversas do Claude Code e do opencode: respostas legíveis, mudanças no código em cores e perguntas que você responde com um clique.</p>
+    </div>
+    <figure>
+      <figcaption>Exemplo de conversa. Pode responder.</figcaption>
+      <p class="you">O cupom não está valendo quando o frete é grátis</p>
+      <p>O desconto só era calculado depois do frete, e com frete zero a conta parava antes. Inverti a ordem:</p>
+      <pre><code><span class="name">src/carrinho.ts</span><del>  if (!frete) return subtotal;</del><del>  return aplicar(cupom, subtotal) + frete;</del><ins>  const total = aplicar(cupom, subtotal);</ins><ins>  return total + frete;</ins></code></pre>
+      <div class="ask" id="ask">
+        <p>O Claude quer rodar <code>pnpm test</code></p>
+        <div class="actions"><button class="button main" data-say="Os 24 testes passaram. O cupom já vale com frete grátis.">Permitir</button><button class="button" data-say="Certo, não rodei os testes. A mudança está pronta para você revisar.">Recusar</button></div>
+      </div>
+      <div class="end" id="answer" role="status" hidden><p></p><button class="again">Ver a pergunta de novo</button></div>
+    </figure>
+    <dl>{more.map(([title, text]) => <div><dt>{title}</dt><dd>{text}</dd></div>)}</dl>
+  </div>
+</section>
+
+<script>
+  const [ask, answer] = ["ask", "answer"].map((id) => document.getElementById(id)!);
+  const again = answer.querySelector("button")!;
+  const turn = (answered: boolean) => ((ask.hidden = answered), (answer.hidden = !answered));
+  ask.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+    answer.querySelector("p")!.textContent = b.dataset.say!;
+    turn(true);
+    again.focus({ preventScroll: true });
+  }));
+  again.addEventListener("click", () => (turn(false), ask.querySelector("button")!.focus({ preventScroll: true })));
+</script>
+
+<style>
+  .inner { display: grid; grid-template-columns: 5fr 6fr; gap: 56px 72px; align-items: start; }
+  .words { align-self: center; }
+  figure { display: grid; gap: 18px; min-height: 436px; align-content: start; padding: 24px; border: 1px solid var(--line); border-radius: 20px; background: var(--panel); font-size: 16px; }
+  figcaption { color: var(--faint); font-size: 14px; }
+  .you { justify-self: end; max-width: 85%; padding: 10px 16px; border-radius: 18px 18px 4px 18px; background: color-mix(in srgb, var(--accent) 18%, transparent); }
+  pre { overflow-x: auto; padding: 14px 0; border-radius: 12px; background: var(--deep); font: 14px/1.7 var(--mono); }
+  pre code { display: grid; min-width: max-content; }
+  pre span, del, ins { padding: 0 16px; text-decoration: none; white-space: pre; }
+  .name { margin-bottom: 6px; color: var(--faint); }
+  del { background: color-mix(in srgb, #ff5470 15%, transparent); }
+  ins { background: color-mix(in srgb, #3ecf8e 17%, transparent); }
+  .ask { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; padding-top: 18px; border-top: 1px solid var(--line); }
+  .ask[hidden], .end[hidden] { display: none; }
+  .ask code { font: 15px var(--mono); color: var(--accent); }
+  .end { display: grid; gap: 8px; justify-items: start; padding-top: 18px; border-top: 1px solid var(--line); }
+  .again { min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 15px; text-decoration: underline; text-underline-offset: 4px; }
+  dl { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 32px; margin-top: 16px; }
+  dt { font-weight: 600; }
+  dd { margin-top: 6px; color: var(--muted); font-size: 16px; }
+  @media (max-width: 1019px) { .inner { grid-template-columns: minmax(0, 1fr); gap: 40px; } dl { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 519px) { dl { grid-template-columns: 1fr; gap: 22px; } figure { padding: 18px; } }
+</style>

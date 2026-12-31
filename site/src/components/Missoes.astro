@@ -1,0 +1,30 @@
+---
+const night = [
+  { task: "Traduzir as mensagens de erro", state: "Pronta para revisar", is: "done" },
+  { task: "Deixar a busca mais rápida", state: "Pronta para revisar", is: "done" },
+  { task: "Escrever testes do carrinho", state: "Trabalhando", is: "working" },
+  { task: "Atualizar as dependências", state: "Na fila", is: "queued" },
+];
+---
+<section id="missoes" class="place">
+  <div class="inner">
+    <h2>Deixe a lista pronta e vá dormir</h2>
+    <p class="lead">Escreva o que precisa ser feito e quanto aceita gastar. Os agentes pegam uma tarefa de cada vez, até três juntas, cada um numa cópia separada do projeto. De manhã você revisa e junta o que gostou.</p>
+    <figure>
+      <figcaption>Exemplo de uma noite, com limite de US$ 10</figcaption>
+      <ul>{night.map((m) => <li data-is={m.is}><span>{m.task}</span><em>{m.state}</em></li>)}</ul>
+    </figure>
+  </div>
+</section>
+
+<style>
+  h2 { max-width: 13ch; }
+  .lead { max-width: 48ch; }
+  figure { max-width: 540px; margin-top: 44px; }
+  figcaption { color: var(--faint); font-size: 14px; }
+  li { display: flex; gap: 20px; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  em { flex: none; color: var(--muted); font-style: normal; font-size: 15px; }
+  [data-is="queued"] span { color: var(--muted); }
+  [data-is="working"] em { color: var(--accent); }
+  @media (max-width: 519px) { li { display: grid; gap: 2px; } }
+</style>

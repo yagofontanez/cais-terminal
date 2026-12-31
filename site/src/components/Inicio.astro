@@ -1,0 +1,30 @@
+---
+import { REPO } from "../lib/links";
+---
+<section id="inicio">
+  <h1>Todos os seus projetos em uma janela só</h1>
+  <div class="below">
+    <p>O Cais é um terminal com o Claude Code e o opencode dentro. Cada projeto guarda suas conversas, seus terminais e tem o próprio céu.</p>
+    <div class="actions">
+      <a class="button main" href="#instalar">Instalar o Cais</a>
+      <a class="button" href={REPO}>Ver o código</a>
+    </div>
+    <small>Gratuito e de código aberto, para macOS e Windows.</small>
+  </div>
+</section>
+
+<style>
+  /* Same numbers as facing() in lib/skies.ts, so the title sits inside the planet */
+  section { --y: 43svh; --r: min(33svh, 22vw); position: relative; height: 100svh; min-height: 640px; text-align: center; }
+  h1 { position: absolute; left: 50%; top: calc(var(--y) - var(--r) * .34); width: calc(var(--r) * 1.62); font-size: calc(var(--r) * .192); line-height: 1.08; transform: translate(-50%, -50%); }
+  .below { position: absolute; inset: auto var(--side) 4.5svh; display: grid; justify-items: center; gap: 18px; }
+  .below p { max-width: 58ch; text-wrap: balance; }
+  small { color: var(--muted); font-size: 14px; }
+  .actions { justify-content: center; }
+  @media (max-height: 779px) { section { --y: 40svh; --r: min(28svh, 22vw); min-height: 560px; } }
+  @media (max-width: 819px) {
+    section { height: auto; min-height: 100svh; padding: 48svh var(--side) 56px; }
+    h1 { position: static; width: auto; font-size: clamp(2rem, 9.4vw, 3rem); transform: none; }
+    .below { position: static; margin-top: 18px; }
+  }
+</style>

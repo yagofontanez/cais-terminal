@@ -1,0 +1,56 @@
+---
+import { REPO } from "../lib/links";
+const steps = [`git clone ${REPO}.git`, "cd cais-terminal", "pnpm install"];
+const systems = [
+  { id: "mac", name: "macOS", needs: "Rust, Node.js e pnpm", last: "pnpm app:build", then: "O Cais.app fica em src-tauri/target/release/bundle/macos. Arraste para Aplicativos." },
+  { id: "windows", name: "Windows", needs: "Rust, Node.js, pnpm e o “Desenvolvimento para desktop com C++” do Visual Studio", last: "pnpm app:build:windows", then: "O instalador fica em src-tauri\\target\\release\\bundle\\nsis." },
+];
+---
+<section id="instalar" class="place">
+  <div class="inner">
+    <div>
+      <h2>Monte o seu em quatro comandos</h2>
+      <p class="lead">Ainda não há versão pronta para baixar: você gera o app no seu computador. Depois, ele avisa quando há uma versão nova montada e troca com um clique.</p>
+    </div>
+    <div>
+      <div class="choices" role="tablist" aria-label="Sistema" id="systems">
+        {systems.map((s, i) => <button role="tab" id={`tab-${s.id}`} aria-controls={s.id} aria-selected={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1}>{s.name}</button>)}
+      </div>
+      {systems.map((s, i) => (
+        <div class="system" role="tabpanel" id={s.id} aria-labelledby={`tab-${s.id}`} hidden={i !== 0}>
+          <p>Antes, instale {s.needs}.</p>
+          <div class="code"><pre tabindex="0"><code>{[...steps, s.last].join("\n")}</code></pre><button data-copy>Copiar</button></div>
+          <p>{s.then}</p>
+        </div>
+      ))}
+      <p class="also">O Claude Code e o opencode são opcionais. Sem eles, o Cais funciona como terminal. A interface está em português do Brasil.</p>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { tabs } from "../lib/tabs";
+  const list = document.getElementById("systems")!;
+  tabs(list);
+  if (/Windows/.test(navigator.userAgent)) document.getElementById("tab-windows")!.click();
+  document.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach((b) => b.addEventListener("click", async () => {
+    const text = b.previousElementSibling!.textContent!;
+    b.textContent = await navigator.clipboard.writeText(text).then(() => "Copiado", () => "Não deu para copiar");
+    setTimeout(() => (b.textContent = "Copiar"), 2000);
+  }));
+</script>
+
+<style>
+  .inner { display: grid; grid-template-columns: 5fr 6fr; gap: 48px 72px; align-items: center; }
+  .inner > * { min-width: 0; }
+  .choices { margin-left: -16px; }
+  .system { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+  .system p { overflow-wrap: anywhere; }
+  .system[hidden] { display: none; }
+  .code { position: relative; border: 1px solid var(--line); border-radius: 14px; background: var(--deep); }
+  pre { overflow-x: auto; padding: 60px 22px 22px; font: 15px/1.9 var(--mono); }
+  .code button { position: absolute; top: 8px; right: 8px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: 15px; }
+  .code button:hover { color: var(--text); }
+  .also { margin-top: 16px; color: var(--muted); font-size: 16px; }
+  @media (max-width: 1019px) { .inner { grid-template-columns: minmax(0, 1fr); } }
+</style>

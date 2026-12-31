@@ -1,0 +1,27 @@
+---
+import { REPO } from "../lib/links";
+---
+<header>
+  <a class="logo" href="#inicio"><img src="/icon.png" alt="" width="30" height="30" />Cais</a>
+  <nav aria-label="Seções">
+    <a href="#conversas">Conversas</a>
+    <a href="#previa">Prévia</a>
+    <a href="#missoes">Missões</a>
+    <a href="#temas">Temas</a>
+  </nav>
+  <div class="end">
+    <a href={REPO}>GitHub</a>
+    <a class="install" href="#instalar">Instalar</a>
+  </div>
+</header>
+
+<style>
+  header { position: fixed; z-index: 10; inset: 0 0 auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 68px; padding: 0 var(--side); font-size: 15px; background: linear-gradient(color-mix(in srgb, var(--canvas) 88%, transparent), transparent); }
+  a { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); text-decoration: none; transition: color .2s; }
+  a:hover { color: var(--text); }
+  .logo { justify-self: start; gap: 10px; color: var(--text); font: 600 18px var(--display); font-stretch: 112%; }
+  nav, .end { display: flex; gap: 28px; }
+  .end { justify-self: end; }
+  .install { color: var(--text); font-weight: 550; }
+  @media (max-width: 819px) { header { grid-template-columns: 1fr auto; } nav { display: none; } .end { gap: 20px; } }
+</style>

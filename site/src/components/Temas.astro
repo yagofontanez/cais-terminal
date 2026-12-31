@@ -1,0 +1,50 @@
+---
+import { CORONAS, THEMES } from "../../../src/theme";
+---
+<section id="temas" class="place">
+  <div class="inner">
+    <h2>Escolha o céu em que você trabalha</h2>
+    <p class="lead">Oito temas e uma cor para cada projeto. Experimente: a página inteira muda, como o app.</p>
+    <fieldset>
+      <legend>Tema</legend>
+      <div class="themes">
+        {THEMES.map((t, i) => <label style={`--a:${t.sky[0]};--b:${t.sky[1]};--c:${t.text};--d:${t.tint}`}><input type="radio" name="theme" value={t.id} checked={i === 0} /><span>{t.name}</span></label>)}
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Cor do projeto</legend>
+      <div class="colors">
+        {CORONAS.map((c, i) => <label title={c.name} style={`--a:${c.fire};--b:${c.accent}`}><input type="radio" name="corona" value={i} checked={i === 0} /><span class="hidden">{c.name}</span></label>)}
+      </div>
+    </fieldset>
+  </div>
+</section>
+
+<script>
+  import { THEMES } from "../../../src/theme";
+  import { setLook } from "../lib/look";
+  const section = document.getElementById("temas")!;
+  // Browsers keep what was chosen when the page reloads
+  const chosen = (name: string) => section.querySelector<HTMLInputElement>(`[name="${name}"]:checked`)!.value;
+  const read = () => ({ theme: THEMES.find((t) => t.id === chosen("theme"))!, own: Number(chosen("corona")) });
+  setLook(read());
+  section.addEventListener("change", () => setLook({ ...read(), corona: read().own }));
+</script>
+
+<style>
+  h2 { max-width: 14ch; }
+  .lead { max-width: 44ch; }
+  fieldset { max-width: 500px; margin: 36px 0 0; padding: 0; border: 0; }
+  legend { margin-bottom: 12px; padding: 0; font-weight: 600; }
+  .themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .themes label { display: grid; place-items: end start; height: 76px; padding: 8px 12px; border-radius: 12px; background: linear-gradient(var(--a), var(--b)); color: var(--c); font-size: 15px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--d) 34%, transparent); cursor: pointer; }
+  .colors { display: flex; flex-wrap: wrap; gap: 6px; margin-left: -6px; }
+  .colors label { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; cursor: pointer; }
+  .colors label::before { content: ""; width: 26px; height: 26px; border: 4px solid var(--b); border-radius: 50%; box-shadow: 0 0 14px -2px var(--a); }
+  input { position: absolute; opacity: 0; pointer-events: none; }
+  label:has(:checked) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .colors label:has(:checked) { outline-offset: -3px; }
+  label:has(:focus-visible) { outline: 3px solid var(--text); }
+  @media (max-width: 819px) { section { justify-content: start; min-height: 130svh; } }
+  @media (max-width: 519px) { .themes { grid-template-columns: 1fr 1fr; } .themes label { height: 60px; } }
+</style>

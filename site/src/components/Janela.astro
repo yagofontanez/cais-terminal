@@ -1,0 +1,24 @@
+---
+import { Image } from "astro:assets";
+import home from "../../../docs/home.jpg";
+---
+<section id="janela" class="place">
+  <div class="inner">
+    <div class="head">
+      <h2>Você vê de longe quem precisa de você</h2>
+      <p class="lead">Cada projeto é um planeta na barra lateral, com as conversas dele embaixo. A que está trabalhando gira, a que espera uma resposta acende. Feche o app, abra amanhã, e tudo volta como estava.</p>
+    </div>
+    <Image src={home} alt="Tela inicial do Cais: cinco projetos na barra lateral, um deles esperando resposta, e o campo para pedir algo ao Claude diante de Saturno" widths={[640, 1100, 1800]} sizes="(max-width: 1240px) 92vw, 1240px" />
+  </div>
+</section>
+
+<style>
+  .head { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 64px; align-items: end; margin-bottom: 48px; }
+  .lead { margin: 0; }
+  img { width: 100%; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 40px 120px -30px color-mix(in srgb, var(--accent) 34%, transparent); }
+  @media (max-width: 819px) {
+    .head { grid-template-columns: 1fr; margin-bottom: 32px; }
+    /* Small, the whole window cannot be read; its middle can */
+    img { height: 380px; object-fit: cover; object-position: 4% 0; }
+  }
+</style>

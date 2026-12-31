@@ -248,6 +248,7 @@ calculated. Lyrics and weather use the internet, only once you turn them on: lyr
 | `src/layout.ts`, `src/term.ts` | Splits, xterm sessions |
 | `src/theme.ts`, `src/eclipse.ts`, `src/styles.css` | Themes, the live background, styles |
 | `src-tauri/moon.py` | Prepares the Moon textures from NASA's maps |
+| `site/` | The landing page, in Astro, with the sky and the city of `src/`. To open it: `cd site && pnpm install && pnpm dev` |
 
 ## Development
 

@@ -13,6 +13,7 @@ Cais is MIT licensed (see [LICENSE](LICENSE)). It is built on these projects, wh
 | [highlight.js](https://github.com/highlightjs/highlight.js) | BSD-3-Clause |
 | [React](https://github.com/facebook/react) | MIT |
 | [Geist and Geist Mono](https://github.com/vercel/geist-font) | [OFL-1.1](licenses/Geist-OFL.txt), [OFL-1.1](licenses/GeistMono-OFL.txt) |
+| [Mona Sans](https://github.com/github/mona-sans), only in the landing page | [OFL-1.1](licenses/MonaSans-OFL.txt) |
 | Moon maps in `src/moon.jpg` and `src/moon-disc.webp`: [CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/), NASA's Scientific Visualization Studio | Public domain |
 | `src/sounds/rain.m4a`: [Rain against the window](https://commons.wikimedia.org/wiki/File:Rain_against_the_window.ogg) by cori, PDSounds | Public domain |
 | `src/sounds/cafe.m4a`: [Restaurant ambience](https://commons.wikimedia.org/wiki/File:Restaurant_ambience.ogg) by stephan, PDSounds | Public domain |

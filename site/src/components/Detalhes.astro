@@ -1,0 +1,33 @@
+---
+const things = [
+  ["Rádio dos agentes", "Uma voz avisa quem terminou ou precisa de você, e no Mac você responde falando."],
+  ["Ditado", "Segure a tecla ⌥ direita e fale. Sua voz vira mensagem sem sair do seu Mac.", "mac"],
+  ["Banco de dados", "Pergunte “quais pedidos falharam hoje?” e veja as tabelas ao lado da conversa. Só leitura."],
+  ["Relatório", "Seus commits e conversas de um período viram um texto sem termos técnicos, pronto para mandar."],
+  ["Vercel", "Acompanhe as publicações do projeto e mande para o agente o registro da que falhou."],
+  ["Uso e custo", "Quanto gastou cada conversa e cada projeto."],
+  ["Spotify", "Suas playlists, até em conta gratuita. A letra passa pelo céu, e o eclipse pulsa no ritmo.", "mac"],
+  ["Sons de fundo", "Chuva, café ou ruído, mais baixos quando toca música."],
+  ["Lua e clima", "A Lua na fase de hoje e o tempo da sua cidade no céu do projeto."],
+  ["Próxima reunião", "Aparece no topo, com o botão para entrar na chamada.", "mac"],
+];
+---
+<section id="detalhes" class="place">
+  <div class="inner">
+    <h2>O resto do seu dia também cabe aqui</h2>
+    <dl>
+      {things.map(([name, text, only]) => <div><dt>{name}</dt><dd>{text}{only && <small>Só no macOS por enquanto.</small>}</dd></div>)}
+    </dl>
+  </div>
+</section>
+
+<style>
+  .inner { display: grid; grid-template-columns: 5fr 7fr; gap: 48px 72px; align-items: start; }
+  h2 { position: sticky; top: 120px; max-width: 12ch; }
+  dl > div { display: grid; grid-template-columns: 11rem 1fr; gap: 4px 24px; padding: 18px 0; border-bottom: 1px solid var(--line); }
+  dt { font-weight: 600; }
+  dd { color: var(--muted); }
+  small { display: block; margin-top: 2px; color: var(--faint); font-size: 14px; }
+  @media (max-width: 1019px) { .inner { grid-template-columns: 1fr; } h2 { position: static; } }
+  @media (max-width: 519px) { dl > div { grid-template-columns: 1fr; } }
+</style>

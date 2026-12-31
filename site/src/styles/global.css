@@ -1,0 +1,65 @@
+@import "@fontsource-variable/mona-sans/wdth.css";
+@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource-variable/geist-mono/wght.css";
+
+/* Lets the accent fade from one planet to the next */
+@property --accent { syntax: "<color>"; inherits: true; initial-value: #ff8a5c; }
+
+/* The Eclipse theme. src/lib/look.ts changes these when another one is chosen */
+:root {
+  --canvas: #0b0a12; --raise: #1a1726; --deep: #08070d;
+  --text: #f4ebe4; --muted: #a79eb0; --faint: #8f869b; --tint: #c4b2e6;
+  --line: color-mix(in srgb, var(--tint) 16%, transparent);
+  --panel: color-mix(in srgb, var(--raise) 84%, transparent);
+  --display: "Mona Sans Variable", system-ui, sans-serif;
+  --body: "Geist Variable", system-ui, sans-serif;
+  --mono: "Geist Mono Variable", ui-monospace, monospace;
+  --side: clamp(20px, 5vw, 72px);
+  color-scheme: dark;
+  transition: --accent .9s ease;
+  scroll-behavior: smooth;
+  scroll-padding-top: 72px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--canvas); color: var(--text); font: 400 17px/1.6 var(--body); -webkit-font-smoothing: antialiased; transition: background .6s, color .6s; }
+h1, h2, h3, p, ul, ol, dl, dd, figure, pre { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+img { display: block; max-width: 100%; height: auto; }
+a { color: inherit; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+::selection { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+
+h1, h2 { font-family: var(--display); font-stretch: 116%; font-weight: 560; letter-spacing: -.022em; text-wrap: balance; }
+h2 { font-size: clamp(1.75rem, 1.1rem + 2.3vw, 3rem); line-height: 1.1; }
+h3 { font-size: 1.0625rem; font-weight: 600; line-height: 1.4; }
+.lead { max-width: 54ch; margin-top: 20px; color: var(--muted); font-size: 1.125rem; text-wrap: pretty; }
+
+/* A section is one planet: tall enough for its sky to be seen */
+.place { position: relative; display: flex; flex-direction: column; justify-content: center; min-height: 100svh; padding: 120px var(--side); }
+.inner { width: 100%; max-width: 1240px; margin-inline: auto; }
+
+.button { display: inline-flex; align-items: center; min-height: 48px; padding: 0 22px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--text); font-weight: 550; text-decoration: none; transition: background .2s, border-color .2s; }
+.button:hover { border-color: var(--accent); }
+.button.main { border-color: transparent; background: var(--accent); color: var(--deep); }
+.button.main:hover { background: color-mix(in srgb, var(--accent) 86%, var(--text)); }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; }
+
+/* Choices of one: tabs and agents */
+.choices { display: flex; flex-wrap: wrap; gap: 4px; }
+.choices button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-weight: 500; transition: background .2s, color .2s; }
+.choices button:hover { color: var(--text); }
+.choices [aria-selected="true"] { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--text); }
+
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (max-width: 819px) {
+  body { font-size: 16px; }
+  .lead { font-size: 1.0625rem; }
+  .place { padding-block: 96px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { scroll-behavior: auto; }
+  *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+}
