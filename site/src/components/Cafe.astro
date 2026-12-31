@@ -1,0 +1,43 @@
+---
+import QRCode from "qrcode";
+import { PIX, pixCode } from "../lib/pix";
+const code = pixCode();
+const qr = await QRCode.toString(code, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#1c120c", light: "#0000" } });
+---
+<section id="cafe" class="place">
+  <div class="inner">
+    <div>
+      <h2>Pague um café para o criador</h2>
+      <p class="lead">O Cais é gratuito e feito por uma pessoa só. Se ele facilitou o seu dia, mande um Pix do valor que quiser.</p>
+      <div class="actions"><button class="button main" id="pix" data-code={code}>Copiar código Pix</button></div>
+      <p class="key">Ou use a chave CNPJ <span>{PIX.shown}</span></p>
+    </div>
+    <figure>
+      <div class="qr" role="img" aria-label="QR code do Pix para Yago Fontanez" set:html={qr} />
+      <figcaption>Aponte a câmera do app do seu banco</figcaption>
+    </figure>
+  </div>
+</section>
+
+<script>
+  import { copies } from "../lib/copy";
+  const button = document.querySelector<HTMLButtonElement>("#pix")!;
+  copies(button, () => button.dataset.code!);
+</script>
+
+<style>
+  .inner { display: grid; grid-template-columns: 1fr auto; gap: 48px 72px; align-items: center; }
+  h2 { max-width: 13ch; }
+  .lead { max-width: 42ch; }
+  .actions { margin-top: 32px; }
+  .button { min-width: 12.5rem; justify-content: center; }
+  .key { margin-top: 18px; color: var(--muted); }
+  .key span { color: var(--text); white-space: nowrap; user-select: all; }
+  /* In the middle of the planet, at SKIES.cafe */
+  figure { display: grid; justify-items: center; gap: 16px; width: min(34vw, 420px); }
+  /* Always dark on light, whatever the theme, or cameras do not read it */
+  .qr { width: 232px; padding: 20px; border-radius: 18px; background: #fff6ea; }
+  .qr :global(svg) { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 15px; }
+  @media (max-width: 819px) { .inner { grid-template-columns: 1fr; } figure { width: auto; } }
+</style>

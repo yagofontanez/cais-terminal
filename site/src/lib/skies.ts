@@ -31,6 +31,11 @@ export const SKIES: Record<string, Sky> = {
   detalhes: { body: "hole", corona: 5, light: 0.6, at: (w, h) => ({ x: w * (narrow(w) ? 0.85 : 0.18), y: h * (narrow(w) ? 0.12 : 0.72), r: Math.min(w, h) * 0.17 }) },
   temas: { body: "moon", corona: "own", light: 1, home: true, at: (w, h) => (narrow(w) ? { x: w / 2, y: h * 0.72, r: w * 0.4 } : { x: w * 0.72, y: h * 0.5, r: Math.min(h * 0.36, w * 0.21) }) },
   instalar: { body: "jupiter", corona: 3, light: 0.45, at: (w, h) => ({ x: w * 0.96, y: h * 0.9, r: Math.min(w, h) * 0.44 }) },
+  cafe: { body: "jupiter", corona: 4, light: 0.9, at: (w, h) => {
+    if (narrow(w)) return { x: w / 2, y: h * 0.74, r: w * 0.56 };
+    const side = Math.max((w - 1240) / 2, Math.min(72, w * 0.05));
+    return { x: w - side - Math.min(w * 0.34, 420) / 2, y: h * 0.5, r: Math.min(h * 0.38, w * 0.2) };
+  } },
   participar: { body: "saturn", corona: 0, light: 1, home: true, working: true, at: facing },
 };
 

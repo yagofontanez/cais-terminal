@@ -29,15 +29,12 @@ const systems = [
 </section>
 
 <script>
+  import { copies } from "../lib/copy";
   import { tabs } from "../lib/tabs";
   const list = document.getElementById("systems")!;
   tabs(list);
   if (/Windows/.test(navigator.userAgent)) document.getElementById("tab-windows")!.click();
-  document.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach((b) => b.addEventListener("click", async () => {
-    const text = b.previousElementSibling!.textContent!;
-    b.textContent = await navigator.clipboard.writeText(text).then(() => "Copiado", () => "Não deu para copiar");
-    setTimeout(() => (b.textContent = "Copiar"), 2000);
-  }));
+  document.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach((b) => copies(b, () => b.previousElementSibling!.textContent!));
 </script>
 
 <style>
