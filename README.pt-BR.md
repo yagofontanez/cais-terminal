@@ -322,7 +322,7 @@ sai do disco quando terminam.
 - `src-tauri/src/spotify.rs`, `src/useSpotify.ts` e `src/MusicDialog.tsx`: Spotify e janela de música
 - `src/eclipse.ts`, `src/theme.ts` e `src/styles.css`: visual
 - `src-tauri/icon.py`: desenha o ícone
-- `site/`: a página de divulgação, em Astro, com o céu e a cidade de `src/`. Para abrir: `cd site && pnpm install && pnpm dev`
+- `site/`: a página de divulgação, em Astro, com o céu e a cidade de `src/`. Para abrir: `cd site && pnpm install && pnpm dev`. Publicar em caisterminal.online: `./deploy/publicar.sh`
 
 ## Créditos
 

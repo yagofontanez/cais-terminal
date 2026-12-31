@@ -1,0 +1,13 @@
+# Landing page do Cais (container cais-web, stack em /home/deploy/cais).
+# Fonte: projeto cais-terminal, site/deploy/cais.caddy. Copiado pelo publicar.sh de lá.
+caisterminal.online {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	header X-Content-Type-Options nosniff
+	header Referrer-Policy strict-origin-when-cross-origin
+	reverse_proxy cais-web:80
+}
+
+www.caisterminal.online {
+	redir https://caisterminal.online{uri} permanent
+}

@@ -5,6 +5,7 @@ import { defineConfig } from "astro/config";
 const pulse = fileURLToPath(new URL("./src/lib/pulse.ts", import.meta.url));
 
 export default defineConfig({
+  site: "https://caisterminal.online",
   server: { port: 4321 },
   devToolbar: { enabled: false },
   vite: {
