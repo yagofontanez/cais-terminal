@@ -28,10 +28,22 @@ static TURN: AtomicU64 = AtomicU64::new(0);
 
 /// The best Brazilian voice in the list `say` gives. Downloaded ones sound better than those that come with the Mac.
 #[cfg(target_os = "macos")]
-fn pick_voice(list: &str) -> Option<String> {
+fn pick_voice(list: &str, wanted: &[&str]) -> Option<String> {
     let voices: Vec<&str> = list.lines().filter_map(|l| Some(l.split_once(" pt_BR ")?.0.trim())).collect();
     let quality = |v: &&&str| ["Premium", "Enhanced", "Aprimorada"].iter().any(|q| v.contains(q));
+    if let Some(voice) = wanted.iter().find_map(|w| voices.iter().find(|v| v.starts_with(w))) {
+        return Some(voice.to_string());
+    }
     voices.iter().find(quality).or_else(|| voices.iter().find(|v| v.starts_with("Luciana"))).or(voices.first()).map(|v| v.to_string())
+}
+
+/// How someone talks: the voices that suit them best, in order, and how fast, from -10 to 10.
+#[derive(Clone, Copy, Default)]
+pub struct Manner {
+    /// Only macOS has more than one voice in Portuguese to choose from.
+    #[cfg_attr(windows, allow(dead_code))]
+    pub voices: &'static [&'static str],
+    pub speed: i32,
 }
 
 /// `say` obeys orders written as [[...]] inside the text.
@@ -71,19 +83,20 @@ pub fn radio_free() -> bool {
 }
 
 #[cfg(target_os = "macos")]
-fn say(text: &str) -> Result<bool, String> {
-    static VOICE: Mutex<Option<Option<String>>> = Mutex::new(None);
-    let voice = VOICE
-        .lock()
-        .unwrap()
-        .get_or_insert_with(|| {
-            let list = Command::new("/usr/bin/say").args(["-v", "?"]).output().ok()?;
-            pick_voice(&String::from_utf8_lossy(&list.stdout))
-        })
-        .clone()
-        .ok_or("Este Mac não tem uma voz em português. Baixe uma em Ajustes, Acessibilidade, Conteúdo Falado.")?;
+fn say(text: &str, manner: Manner) -> Result<bool, String> {
+    static VOICES: Mutex<Option<String>> = Mutex::new(None);
+    let voice = {
+        let mut kept = VOICES.lock().unwrap();
+        let list = kept.get_or_insert_with(|| {
+            let list = Command::new("/usr/bin/say").args(["-v", "?"]).output();
+            list.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
+        });
+        pick_voice(list, manner.voices).ok_or("Este Mac não tem uma voz em português. Baixe uma em Ajustes, Acessibilidade, Conteúdo Falado.")?
+    };
+    // Words per minute. Without it, the pace chosen in the system's settings
+    let pace = (manner.speed != 0).then(|| (180 + manner.speed * 10).to_string());
     stop();
-    let mut child = Command::new("/usr/bin/say").args(["-v", &voice, "-f", "-"]).stdin(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
+    let mut child = Command::new("/usr/bin/say").args(["-v", &voice, "-f", "-"]).args(pace.iter().flat_map(|p| ["-r", p])).stdin(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
     let id = child.id();
     if let Some(mut input) = child.stdin.take() {
         let _ = input.write_all(plain(text).as_bytes());
@@ -103,10 +116,12 @@ fn say(text: &str) -> Result<bool, String> {
     }
 }
 
-/// Returns when it finished talking. False when it was stopped halfway.
+/// Returns when it finished talking. False when it was stopped halfway. `who` is one of the difficult
+/// clients, when it is not the radio itself.
 #[tauri::command]
-pub async fn radio_say(text: String) -> Result<bool, String> {
-    spawn_blocking(move || say(&text)).await.map_err(|e| e.to_string())?
+pub async fn radio_say(text: String, who: Option<String>) -> Result<bool, String> {
+    let manner = who.and_then(|w| crate::client::manner(&w)).unwrap_or_default();
+    spawn_blocking(move || say(&text, manner)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command(async)]
@@ -179,9 +194,17 @@ mod tests {
     #[test]
     fn prefers_a_downloaded_voice() {
         let list = "Alice               it_IT    # Ciao\nEddy (Português (Brasil)) pt_BR    # Olá\nLuciana             pt_BR    # Olá\n";
-        assert_eq!(pick_voice(list).as_deref(), Some("Luciana"));
-        assert_eq!(pick_voice(&format!("{list}Felipe (Enhanced)   pt_BR    # Olá\n")).as_deref(), Some("Felipe (Enhanced)"));
-        assert_eq!(pick_voice("Alice               it_IT    # Ciao\n"), None);
+        assert_eq!(pick_voice(list, &[]).as_deref(), Some("Luciana"));
+        assert_eq!(pick_voice(&format!("{list}Felipe (Enhanced)   pt_BR    # Olá\n"), &[]).as_deref(), Some("Felipe (Enhanced)"));
+        assert_eq!(pick_voice("Alice               it_IT    # Ciao\n", &[]), None);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn each_client_has_a_voice_of_their_own_when_the_mac_has_it() {
+        let list = "Grandma (Português (Brasil)) pt_BR    # Olá\nLuciana             pt_BR    # Olá\n";
+        assert_eq!(pick_voice(list, &["Grandma"]).as_deref(), Some("Grandma (Português (Brasil))"));
+        assert_eq!(pick_voice(list, &["Rocko"]).as_deref(), Some("Luciana"));
     }
 
     #[cfg(target_os = "macos")]

@@ -1,4 +1,4 @@
-use super::{Area, Page, IN_PLACE, LEAD, POINT, TOGETHER, UNPOINT};
+use super::{Area, Page, CLEAN, CLOSED, ERRORS, IN_PLACE, LEAD, TOGETHER};
 use serde_json::{json, Value};
 use std::{
     cell::{Cell, RefCell},
@@ -121,8 +121,9 @@ fn scale(app: &AppHandle) -> f64 {
 fn prepare(controller: ICoreWebView2Controller, loading: Rc<Cell<bool>>) -> windows::core::Result<(ICoreWebView2Controller, ICoreWebView2)> {
     unsafe {
         let web = controller.CoreWebView2()?;
-        web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(IN_PLACE), None)?;
-        web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(TOGETHER), None)?;
+        for script in [IN_PLACE, TOGETHER, ERRORS] {
+            web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(script), None)?;
+        }
         let done = loading.clone();
         let starting = NavigationStartingEventHandler::create(Box::new(move |_, _| {
             loading.set(true);
@@ -302,7 +303,7 @@ pub fn capture(app: &AppHandle, screen: usize) -> Result<Vec<u8>, String> {
         unsafe { web.CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, &stream, &done) }.is_ok()
     })?;
     if !open {
-        return Err("A prévia não está aberta.".into());
+        return Err(CLOSED.into());
     }
     rx.recv_timeout(Duration::from_secs(10)).ok().flatten().ok_or("Não foi possível capturar a página.".into())
 }
@@ -313,10 +314,11 @@ fn answered(result: &str) -> Option<String> {
     Some(result["result"]["value"].as_str()?.into())
 }
 
-pub async fn point(app: &AppHandle, color: String, screen: usize) -> Result<Option<String>, String> {
+/// Runs a script that answers, as the body of an async function that gets `input`.
+pub async fn ask(app: &AppHandle, script: &'static str, input: String, screen: usize) -> Result<Option<String>, String> {
     let (tx, mut rx) = tauri::async_runtime::channel(1);
     // Of the ways to run a script here, only this one waits for its answer
-    let script = format!("(async (color) => {{\n{POINT}\n}})({})", json!(color));
+    let script = format!("(async (input) => {{\n{script}\n}})({})", json!(input));
     let asked = json!({ "expression": script, "awaitPromise": true, "returnByValue": true }).to_string();
     let open = with_view(app, screen, move |view| {
         let Some((_, web)) = &view.page else { return false };
@@ -327,20 +329,20 @@ pub async fn point(app: &AppHandle, color: String, screen: usize) -> Result<Opti
         unsafe { web.CallDevToolsProtocolMethod(w!("Runtime.evaluate"), &HSTRING::from(asked), &done) }.is_ok()
     })?;
     if !open {
-        return Err("A prévia não está aberta.".into());
+        return Err(CLOSED.into());
     }
     // Nothing comes when the page goes away in the middle
-    let found = rx.recv().await.flatten();
-    if found.is_some() {
-        // The click left the keyboard with the page, and now comes the writing
-        let window = app.get_webview_window("main").ok_or("sem janela")?;
-        window
-            .with_webview(|webview| drop(unsafe { webview.controller().MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC) }))
-            .map_err(|e| e.to_string())?;
-    }
-    Ok(found)
+    Ok(rx.recv().await.flatten())
 }
 
-pub fn unpoint(app: &AppHandle, except: Option<usize>) -> Result<(), String> {
-    with_views(app, move |views| views.iter().enumerate().filter(|(i, _)| Some(*i) != except).for_each(|(_, view)| view.run(UNPOINT)))
+/// Gives the keyboard back to the interface.
+pub fn leave(app: &AppHandle) -> Result<(), String> {
+    let window = app.get_webview_window("main").ok_or("sem janela")?;
+    window
+        .with_webview(|webview| drop(unsafe { webview.controller().MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC) }))
+        .map_err(|e| e.to_string())
+}
+
+pub fn clean(app: &AppHandle, except: Option<usize>) -> Result<(), String> {
+    with_views(app, move |views| views.iter().enumerate().filter(|(i, _)| Some(*i) != except).for_each(|(_, view)| view.run(CLEAN)))
 }

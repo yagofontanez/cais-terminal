@@ -148,6 +148,8 @@ pub struct Page {
     loading: bool,
     back: bool,
     forward: bool,
+    /// Why the last address did not open, for people.
+    failed: Option<String>,
 }
 
 /// There are no tabs here, so links that ask for one open in place.
@@ -157,8 +159,16 @@ const IN_PLACE: &str = "addEventListener('click', e => { const a = e.target.clos
 const TOGETHER: &str = include_str!("screens.js");
 const LEAD: &str = "window.__caisLead?.()";
 
-const POINT: &str = include_str!("point.js");
-const UNPOINT: &str = "window.__caisPoint?.()";
+/// Keeps what breaks in the page's own scripts.
+const ERRORS: &str = include_str!("errors.js");
+
+const POINT: &str = concat!(include_str!("element.js"), include_str!("point.js"));
+const DRAW: &str = concat!(include_str!("element.js"), include_str!("draw.js"));
+const CLIENT: &str = concat!(include_str!("element.js"), include_str!("client.js"));
+const TROUBLE: &str = "return JSON.stringify(window.__caisErrors ?? []);";
+/// Takes off the page everything of ours that is on it.
+const CLEAN: &str = "window.__caisPoint?.(); window.__caisDraw?.act('end'); window.__caisHush?.();";
+const CLOSED: &str = "A prévia não está aberta.";
 
 const WRONG: &str = "Esse endereço não abre aqui. Use um que comece com http:// ou https://.";
 
@@ -209,13 +219,36 @@ pub fn preview_capture(app: AppHandle, name: String, screen: usize) -> Result<St
 /// It is all the page's own word: only ever text for the agent to read.
 #[tauri::command]
 pub async fn preview_point(app: AppHandle, color: String, screen: usize) -> Result<Option<String>, String> {
-    view::point(&app, color, screen).await
+    let found = view::ask(&app, POINT, color, screen).await?;
+    if found.is_some() {
+        // The click left the keyboard with the page, and now comes the writing
+        view::leave(&app)?;
+    }
+    Ok(found)
 }
 
-/// Takes the mark off the screens, except one, and gives up pointing where it was still going on.
+/// Takes our marks off the screens, except one, and gives up pointing where it was still going on.
 #[tauri::command(async)]
-pub fn preview_unpoint(app: AppHandle, except: Option<usize>) -> Result<(), String> {
-    view::unpoint(&app, except)
+pub fn preview_clean(app: AppHandle, except: Option<usize>) -> Result<(), String> {
+    view::clean(&app, except)
+}
+
+/// Starts, changes or reads the drawing over the page. None when there is no drawing there.
+#[tauri::command]
+pub async fn preview_draw(app: AppHandle, input: String, screen: usize) -> Result<Option<String>, String> {
+    view::ask(&app, DRAW, input, screen).await
+}
+
+/// The difficult client's side of the page: reading it, and what they say written on it.
+#[tauri::command]
+pub async fn preview_client(app: AppHandle, input: String, screen: usize) -> Result<Option<String>, String> {
+    view::ask(&app, CLIENT, input, screen).await
+}
+
+/// What broke in the page's scripts since it opened, as JSON.
+#[tauri::command]
+pub async fn preview_errors(app: AppHandle) -> Result<Option<String>, String> {
+    view::ask(&app, TROUBLE, String::new(), 0).await
 }
 
 #[cfg(test)]

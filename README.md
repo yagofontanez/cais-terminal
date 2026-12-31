@@ -15,6 +15,8 @@ A macOS and Windows terminal for working on many projects in one window, with Cl
 - See your local site next to the conversation and send a picture of it to the agent
 - The same site on a phone, a tablet and a computer, side by side and scrolling together
 - Point at something on that site and say what to change: the agent gets the element, a picture and, when it can be found, the file
+- Draw over that site, with arrows, boxes and notes such as "this goes here", and the agent turns the drawing into code
+- Call a difficult client, in a hurry, a grandmother or a suspicious one, who reads the site and complains out loud
 - The project's database next to the conversation, only to read: look at the tables, or ask "which orders failed today?" in plain words
 - Each project has its own sky: Saturn, the Moon, Jupiter or a black hole, drawn live in its color
 - Open conversations run along the rings, and each finished one leaves a star: every project draws its own constellation
@@ -165,6 +167,14 @@ The preview finds servers started from inside the project's folder. The page run
 to Cais. When you point at an element, Cais reads it from the page, and looks for its source file in what React, Vue, Svelte and
 Astro leave there in development. Without that, the agent gets the element and the picture.
 
+A drawing goes to the agent as a picture, with the elements under each mark. After the first mark the page stays still.
+
+The difficult client reads the page that is open and never clicks or fills in anything. Its text goes to your agent (with Claude, to
+Haiku), without what was typed in the fields. On three screens they look at the phone. While the microphone is in use, they only write.
+
+When a script of the page breaks, the preview shows the error and offers to ask for a fix. On a Mac, with the keyboard in the site, ⌘R reloads,
+⌘[ and ⌘] go back and forward, and Cais's main shortcuts still work.
+
 On three screens, each is the site in a window 390, 820 and 1280 wide, made smaller to fit. They follow the one you are using:
 its scroll and its address, within the same site. Clicks and what you type are not repeated, so nothing is sent three times. They
 show the layout for each size, not the browser of a real phone.
@@ -215,6 +225,9 @@ calculated. Lyrics and weather use the internet, only once you turn them on: lyr
 | `src-tauri/src/vercel.rs`, `src/deploys.ts`, `src/DeploysDialog.tsx` | Vercel deployments |
 | `src-tauri/src/preview.rs`, `src/PreviewPanel.tsx` | Site preview |
 | `src-tauri/src/screens.js` | Keeps the screens of the preview together |
+| `src-tauri/src/draw.js`, `src/draw.ts`, `src/DrawBar.tsx` | Drawing over the site |
+| `src-tauri/src/client.rs`, `src-tauri/src/client.js`, `src/client.ts`, `src/ClientBar.tsx` | The difficult client |
+| `src-tauri/src/element.js`, `src-tauri/src/errors.js` | What the preview's scripts know about elements, and the page's errors |
 | `src-tauri/src/db.rs`, `src/data.ts`, `src/DataPanel.tsx` | The project's database |
 | `src-tauri/src/point.js`, `src/point.ts` | Pointing at an element of the site |
 | `src/stars.ts`, `src/Heavens.tsx` | Conversations in orbit and constellations |

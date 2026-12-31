@@ -163,6 +163,17 @@ da página à mensagem. A página roda separada, sem acesso ao Cais.
 **Apontar** deixa você clicar num elemento do site e dizer o que mudar. O agente recebe o elemento, a imagem com ele marcado e,
 quando dá para descobrir, o arquivo: o Cais lê o que React, Vue, Svelte e Astro deixam na página em desenvolvimento.
 
+**Desenhar** deixa você rabiscar por cima do site com seta, caneta, caixa e texto, como "isso vai para cá". O agente recebe a imagem com o
+desenho e o que está embaixo de cada marca, e transforma em código. A página fica parada depois da primeira marca. `⌘Z` desfaz.
+
+**Cliente** chama alguém difícil para olhar o site: o apressado, a avó ou o desconfiado. Eles leem a página aberta e reclamam em voz alta,
+mostrando onde, e cada reclamação vira um pedido com Arrumar isto. Só leem: não clicam nem preenchem nada. O texto da página vai para
+o seu agente (no Claude, com o modelo Haiku), sem o que foi digitado nos campos. Com três telas abertas, olham o site no celular.
+Com o microfone em uso, a reclamação sai só por escrito.
+
+Quando um script da página quebra, a prévia mostra o erro e oferece pedir a correção. No Mac, com o teclado dentro do site, `⌘R` recarrega,
+`⌘[` e `⌘]` voltam e avançam, e os atalhos principais do Cais, como `⌘E` e `⌘P`, continuam valendo.
+
 **Três telas** mostra o site no celular, no tablet e no computador, lado a lado, em janelas de 390, 820 e 1280 de largura reduzidas para
 caber. Elas seguem a que você está usando, na rolagem e no endereço, dentro do mesmo site. Cliques e textos digitados não se repetem,
 para nada ser enviado três vezes. Dá para apontar em qualquer uma, e o agente fica sabendo em qual foi; Capturar anexa as três. Elas
@@ -296,6 +307,9 @@ sai do disco quando terminam.
 - `src/sounds.ts` e `src/Ambient.tsx`: sons e janela Ambiente
 - `src-tauri/src/preview.rs` e `src/PreviewPanel.tsx`: prévia do site
 - `src-tauri/src/screens.js`: mantém as telas da prévia juntas
+- `src-tauri/src/draw.js`, `src/draw.ts` e `src/DrawBar.tsx`: desenhar por cima do site
+- `src-tauri/src/client.rs`, `src-tauri/src/client.js`, `src/client.ts` e `src/ClientBar.tsx`: o cliente difícil
+- `src-tauri/src/element.js` e `src-tauri/src/errors.js`: o que os scripts da prévia sabem dos elementos, e os erros da página
 - `src-tauri/src/db.rs`, `src/data.ts` e `src/DataPanel.tsx`: banco de dados do projeto
 - `src-tauri/src/point.js` e `src/point.ts`: apontar um elemento do site
 - `src/stars.ts` e `src/Heavens.tsx`: conversas em órbita e constelações

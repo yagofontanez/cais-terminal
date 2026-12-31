@@ -2,29 +2,26 @@ import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fromPaths } from "./attachments";
+import { ClientBar } from "./ClientBar";
 import { deliverToAgent, sendToAgent } from "./deliver";
-import { MicButton, useDictation, VoiceProblem } from "./Dictation";
-import { BackIcon, CameraIcon, CheckIcon, CloseIcon, ForwardIcon, OutsideIcon, PointIcon, ReloadIcon, ScreensIcon, SendIcon, ShellIcon } from "./icons";
+import { DrawBar } from "./DrawBar";
+import { BackIcon, CameraIcon, CheckIcon, ClientIcon, CloseIcon, DrawIcon, ForwardIcon, OutsideIcon, PointIcon, ReloadIcon, ScreensIcon, ShellIcon } from "./icons";
+import { keys } from "./platform";
 import { nameOfPointed, type Pointed, pointedMessage } from "./point";
+import { address, capture as picture, type Screen, SCREENS, type Trouble, troubleMessage } from "./preview";
+import { PreviewAsk } from "./PreviewAsk";
 import { actions, getState, type Project, useStore } from "./store";
-import { keys, mac } from "./platform";
-import { cancel, finish } from "./voice";
 
 type Server = { port: number; process: string; page: boolean };
-type Page = { url: string; title: string; loading: boolean; back: boolean; forward: boolean };
+type Page = { url: string; title: string; loading: boolean; back: boolean; forward: boolean; failed: string | null };
 
 /** The page is drawn by macOS over the interface; this is what it is showing. */
 let shown: { project: string; url: string; screens: number } | null = null;
 /** Shown on three screens at once. `before` is how wide the panel was. */
 let three: { before: number } | null = null;
 
-/** The computer is the first web view, the one that is there with a single screen too. */
-const SCREENS = [
-  { is: "celular", name: "Celular", view: 1, w: 390, h: 844, share: 24 },
-  { is: "tablet", name: "Tablet", view: 2, w: 820, h: 1180, share: 31 },
-  { is: "computador", name: "Computador", view: 0, w: 1280, h: 800, share: 45 },
-];
 const WIDE = 0.72;
+const ONE: Screen[] = [{ view: 0 }];
 
 const portOf = (url: string) => {
   try {
@@ -34,64 +31,8 @@ const portOf = (url: string) => {
     return null;
   }
 };
-/** "3000" and "localhost:3000" are addresses too. */
-export function address(typed: string) {
-  const text = typed.trim();
-  if (/^\d+$/.test(text)) return `http://localhost:${text}/`;
-  if (/^https?:\/\//.test(text)) return text;
-  return /^(localhost|127\.|\[|[\w-]+\.local\b)/.test(text) ? `http://${text}` : `https://${text}`;
-}
-
-const pictureName = (url: string, screen?: string) => {
-  const { host, pathname } = new URL(url);
-  return `${`${host}${pathname}`.replace(/[^\w.-]+/g, "-").replace(/-+$/, "")}${screen ? `-${screen}` : ""}.png`;
-};
-
-const VOICE = "pointed";
-/** What to do with the element that was clicked. */
-function Request({ pointed, screen, busy, send, close }: { pointed: Pointed; screen?: string; busy: boolean; send: (said: string) => void; close: () => void }) {
-  const [said, setSaid] = useState("");
-  const [focused, setFocused] = useState(false);
-  const field = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => field.current?.focus(), []);
-  const { voice, start } = useDictation(VOICE, focused && !busy, field, setSaid);
-  const speaking = !!voice && voice.is !== "failed";
-  const { what, text } = nameOfPointed(pointed);
-  return (
-    <form className="request" onSubmit={(e) => (e.preventDefault(), said.trim() && !speaking && !busy && send(said))}>
-      <p title={pointed.file ?? pointed.selector}><PointIcon /><b>{what}</b>{text && <span>{text}</span>}{screen && <small>{screen}</small>}</p>
-      <div>
-        <textarea
-          ref={field}
-          rows={1}
-          data-voice
-          aria-label={`O que mudar em ${what}`}
-          placeholder={speaking ? "Pode falar" : mac ? "O que mudar aqui? Digite ou segure ⌥ direita" : "O que mudar aqui?"}
-          value={said}
-          readOnly={speaking || busy}
-          onChange={(e) => setSaid(e.target.value)}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.preventDefault();
-              if (speaking) cancel(VOICE);
-              else close();
-            } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              if (speaking) finish(VOICE);
-              else e.currentTarget.form!.requestSubmit();
-            }
-          }}
-        />
-        {mac && <MicButton id={VOICE} voice={voice} start={start} />}
-        <button className="send" aria-label="Enviar pedido" disabled={busy || speaking || !said.trim()}><SendIcon /></button>
-        <button type="button" className="tool" aria-label="Desistir" title="Desistir (Esc)" onClick={close}><CloseIcon /></button>
-      </div>
-      <VoiceProblem id={VOICE} voice={voice} />
-    </form>
-  );
-}
+/** What was already dealt with only comes back after it was gone. */
+const settled = new Set<string>();
 
 export function PreviewPanel({ project, root }: { project: Project; root: string }) {
   const { overlay, sidebar, sideWidth } = useStore();
@@ -103,6 +44,10 @@ export function PreviewPanel({ project, root }: { project: Project; root: string
   const [taking, setTaking] = useState(false);
   const [taken, setTaken] = useState(false);
   const [several, setSeveral] = useState(!!three);
+  /** Drawing over the site and the difficult client take the place of the tools. */
+  const [mode, setMode] = useState<"draw" | "client" | null>(null);
+  const [trouble, setTrouble] = useState<Trouble | null>(null);
+  const fail = (e: unknown) => setError(String(e));
   const frame = useRef<HTMLDivElement>(null);
 
   /** Where each web view goes, in their order. */
@@ -126,12 +71,15 @@ export function PreviewPanel({ project, root }: { project: Project; root: string
       setError(String(e));
     }
   };
+  const sizeOf = (view: number) => Math.min(3, Math.max(1, 1 / (areas()[view]?.zoom || 1)));
   const go = (url: string) => {
     setTyped(null);
+    setMode(null);
     return show(url, true);
   };
   const toggle = () => {
     unpoint();
+    setMode(null);
     if (three) {
       // Whoever changed the width in the meantime keeps it
       if (getState().sideWidth === WIDE) actions.resizeSide(three.before);
@@ -147,10 +95,15 @@ export function PreviewPanel({ project, root }: { project: Project; root: string
     if (open && shown && shown.screens !== areas().length) void show(page?.url || shown.url, false);
   }, [open, several]);
 
+  /** A page that never opened has nothing to reload. */
+  const opened = useRef(false);
+  opened.current = !!page?.url && !page.failed;
+  const again = () => (opened.current || !shown ? void invoke("preview_go", { to: "reload" }) : void show(shown.url, true));
+
   // Finds the site, and notices when its server stops or comes back
   const alive = useRef<boolean | null>(null);
   const [stopped, setStopped] = useState(false);
-  const current = page?.url || project.preview || "";
+  const current = page?.url || (page?.failed && shown?.url) || project.preview || "";
   /** A copy can have a server of its own running. */
   const folder = useRef(root);
   folder.current = root;
@@ -175,7 +128,7 @@ export function PreviewPanel({ project, root }: { project: Project; root: string
         const port = portOf(latest.current);
         const up = port === null || found.some((s) => s.port === port);
         // A server outside the project's folder is never listed, so it is not known to be down
-        if (up && alive.current === false) void invoke("preview_go", { to: "reload" });
+        if (up && alive.current === false) again();
         if (alive.current !== null || up) {
           setStopped(!up);
           alive.current = up;
@@ -203,6 +156,32 @@ export function PreviewPanel({ project, root }: { project: Project; root: string
     return () => clearInterval(timer);
   }, [open, project.id]);
 
+  // Asked again only after the page answered: one that is stuck would get a pile of questions
+  useEffect(() => {
+    if (!open) return;
+    let timer = 0;
+    let gone = false;
+    const look = async () => {
+      const said = await invoke<string | null>("preview_errors").catch(() => null);
+      if (gone) return;
+      const found: Trouble[] = said ? JSON.parse(said) : [];
+      const there = new Set(found.map((t) => `${t.url} ${t.text}`));
+      for (const key of settled) if (!there.has(key)) settled.delete(key);
+      const next = found.findLast((t) => !settled.has(`${t.url} ${t.text}`)) ?? null;
+      setTrouble((old) => (old?.text === next?.text && old?.url === next?.url ? old : next));
+      timer = window.setTimeout(look, 2000);
+    };
+    void look();
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+  }, [open, project.id]);
+  const settle = (t: Trouble) => {
+    settled.add(`${t.url} ${t.text}`);
+    setTrouble(null);
+  };
+
   // Nothing of ours can be drawn over the page, so it leaves while a dialog is open
   const visible = open && !overlay;
   useLayoutEffect(() => {
@@ -220,13 +199,12 @@ export function PreviewPanel({ project, root }: { project: Project; root: string
     };
   }, [visible, sidebar, sideWidth, several]);
 
+  const screens: Screen[] = several ? SCREENS : ONE;
   const capture = async () => {
     setTaking(true);
     setError(null);
     try {
-      if (several) {
-        for (const { is, view } of SCREENS) deliverToAgent(await invoke<string>("preview_capture", { name: pictureName(page!.url, is), screen: view }));
-      } else deliverToAgent(await invoke<string>("preview_capture", { name: pictureName(page!.url), screen: 0 }));
+      for (const screen of screens) deliverToAgent(await picture(page!.url, screen));
       setTaken(true);
       setTimeout(() => setTaken(false), 3000);
     } catch (e) {
@@ -237,11 +215,11 @@ export function PreviewPanel({ project, root }: { project: Project; root: string
   };
   const [pointing, setPointing] = useState(false);
   const [pointed, setPointed] = useState<Pointed | null>(null);
-  const [at, setAt] = useState<(typeof SCREENS)[number] | null>(null);
+  const [at, setAt] = useState<Screen>(ONE[0]);
   const unpoint = () => {
     setPointing(false);
     setPointed(null);
-    void invoke("preview_unpoint");
+    void invoke("preview_clean");
   };
   const point = async () => {
     if (pointing || pointed) return unpoint();
@@ -250,21 +228,28 @@ export function PreviewPanel({ project, root }: { project: Project; root: string
     try {
       const color = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
       // The first screen to answer is the one that was clicked, or where Esc was pressed
-      const screens = several ? SCREENS : [null];
-      const [found, screen] = await Promise.race(screens.map(async (s) => [await invoke<string | null>("preview_point", { color, screen: s?.view ?? 0 }), s] as const));
-      if (several) void invoke("preview_unpoint", { except: found ? screen!.view : null });
+      const [found, screen] = await Promise.race(screens.map(async (s) => [await invoke<string | null>("preview_point", { color, screen: s.view }), s] as const));
+      if (several) void invoke("preview_clean", { except: found ? screen.view : null });
       setAt(screen);
       if (found) setPointed(JSON.parse(found));
     } catch (e) {
-      void invoke("preview_unpoint");
+      void invoke("preview_clean");
       setError(String(e));
     } finally {
       setPointing(false);
     }
   };
-  // The mark belongs to the page it was made in
-  useEffect(() => setPointed(null), [page?.url]);
-  useEffect(() => () => void invoke("preview_unpoint"), []);
+  // The mark belongs to the page it was made in, and what the client said is about it
+  useEffect(() => {
+    setPointed(null);
+    setMode(null);
+  }, [page?.url]);
+  const enter = (next: "draw" | "client") => {
+    unpoint();
+    setError(null);
+    setMode(next);
+  };
+  useEffect(() => () => void invoke("preview_clean"), []);
   useEffect(() => {
     if (!pointing) return;
     const keys = (e: KeyboardEvent) => {
@@ -280,8 +265,8 @@ export function PreviewPanel({ project, root }: { project: Project; root: string
     setTaking(true);
     setError(null);
     try {
-      const attachments = await fromPaths([await invoke<string>("preview_capture", { name: pictureName(pointed!.url, at?.is), screen: at?.view ?? 0 })]);
-      sendToAgent({ text: pointedMessage(said, pointed!, root, at?.is), attachments });
+      const attachments = await fromPaths([await picture(pointed!.url, at)]);
+      sendToAgent({ text: pointedMessage(said, pointed!, root, at.is), attachments });
       unpoint();
     } catch (e) {
       setError(String(e));
@@ -295,6 +280,7 @@ export function PreviewPanel({ project, root }: { project: Project; root: string
     void invoke("preview_close");
     actions.side(null);
   };
+  const ready = !taking && !!page?.url;
   const others = servers?.filter((s) => s.port !== portOf(current)) ?? [];
 
   return (
@@ -302,8 +288,8 @@ export function PreviewPanel({ project, root }: { project: Project; root: string
       <header className="side-top">
         <button className="tool" aria-label="Voltar" disabled={!page?.back} onClick={() => void invoke("preview_go", { to: "back" })}><BackIcon /></button>
         <button className="tool" aria-label="Avançar" disabled={!page?.forward} onClick={() => void invoke("preview_go", { to: "forward" })}><ForwardIcon /></button>
-        <button className="tool" aria-label="Recarregar" title="Recarregar" disabled={!open} onClick={() => void invoke("preview_go", { to: "reload" })}><ReloadIcon /></button>
-        <form className="address" data-loading={page?.loading || undefined} onSubmit={(e) => (e.preventDefault(), typed?.trim() && void go(address(typed)))}>
+        <button className="tool" aria-label="Recarregar" title="Recarregar" disabled={!open} onClick={again}><ReloadIcon /></button>
+        <form className="address" data-loading={page?.loading || undefined} onSubmit={(e) => (e.preventDefault(), typed?.trim() && (void go(address(typed)), (document.activeElement as HTMLElement | null)?.blur()))}>
           <input
             aria-label="Endereço"
             placeholder="localhost:3000"
@@ -317,16 +303,38 @@ export function PreviewPanel({ project, root }: { project: Project; root: string
         </form>
         <button className="tool" aria-label="Abrir no navegador" title="Abrir no navegador" disabled={!current} onClick={() => void openUrl(current)}><OutsideIcon /></button>
         <button className="tool" aria-label="Três telas" title={several ? "Voltar a uma tela só" : "Ver no celular, no tablet e no computador"} aria-pressed={several} onClick={toggle}><ScreensIcon /></button>
-        <button className="tool" aria-label="Apontar um elemento" title="Apontar um elemento e pedir uma mudança" aria-pressed={pointing || !!pointed} disabled={!open || taking || !page?.url} onClick={() => void point()}><PointIcon /></button>
-        <button className="shoot" disabled={!open || taking || !page?.url} title={several ? "Anexa à conversa uma imagem de cada tela" : "Anexa uma imagem da página à conversa"} onClick={() => void capture()}><CameraIcon /> Capturar</button>
         <button className="tool" aria-label="Fechar" title={keys("Fechar (⌘E)")} onClick={close}><CloseIcon /></button>
       </header>
-      {error && <p className="strip" role="alert"><span>{error}</span></p>}
+      {open && !mode && (
+        <div className="tools" role="toolbar" aria-label="Ferramentas da prévia">
+          <button aria-label="Apontar" title="Apontar um elemento e pedir uma mudança" aria-pressed={pointing || !!pointed} disabled={!ready} onClick={() => void point()}><PointIcon /> <span>Apontar</span></button>
+          <button aria-label="Desenhar" title="Desenhar por cima do site e mandar para o agente" disabled={!ready} onClick={() => enter("draw")}><DrawIcon /> <span>Desenhar</span></button>
+          <button aria-label="Cliente difícil" title="Chamar um cliente para olhar o site e reclamar em voz alta" disabled={!ready} onClick={() => enter("client")}><ClientIcon /> <span>Cliente</span></button>
+          <i />
+          <button aria-label="Capturar" title={several ? "Anexa à conversa uma imagem de cada tela" : "Anexa uma imagem da página à conversa"} disabled={!ready} onClick={() => void capture()}><CameraIcon /> <span>Capturar</span></button>
+        </div>
+      )}
+      {open && mode === "draw" && <DrawBar screens={screens} root={root} sizeOf={sizeOf} fail={fail} close={() => setMode(null)} />}
+      {/* Most people come by phone */}
+      {open && mode === "client" && <ClientBar screen={screens[0]} project={project} root={root} sizeOf={sizeOf} fail={fail} close={() => setMode(null)} />}
+      {error && <p className="strip" role="alert"><span title={error}>{error}</span><button className="tool" aria-label="Dispensar" onClick={() => setError(null)}><CloseIcon /></button></p>}
       {pointing && <p className="strip" role="status"><PointIcon /><span>Clique no que você quer mudar. Esc desiste.</span></p>}
-      {pointed && <Request pointed={pointed} screen={at?.name} busy={taking} send={(said) => void ask(said)} close={unpoint} />}
+      {pointed && (
+        <PreviewAsk eager label={`O que mudar em ${nameOfPointed(pointed).what}`} hint="O que mudar aqui?" busy={taking} send={(said) => void ask(said)} close={unpoint}>
+          <p title={pointed.file ?? pointed.selector}><PointIcon /><b>{nameOfPointed(pointed).what}</b><span>{nameOfPointed(pointed).text}</span>{at.name && <small>{at.name}</small>}</p>
+        </PreviewAsk>
+      )}
+      {open && !stopped && page?.failed && !page.loading && <p className="strip" role="alert"><span className="signal" data-is="failed" /><span title={page.failed}>Não abriu: {page.failed}</span><button onClick={again}>Tentar de novo</button></p>}
+      {open && !mode && trouble && (
+        <p className="strip" role="status">
+          <span className="signal" data-is="failed" /><span title={trouble.text}>A página deu erro: {trouble.text}</span>
+          <button onClick={() => (sendToAgent({ text: troubleMessage(trouble), attachments: [] }), settle(trouble))}>Pedir para arrumar</button>
+          <button className="tool" aria-label="Dispensar" title="Dispensar" onClick={() => settle(trouble)}><CloseIcon /></button>
+        </p>
+      )}
       {taken && <p className="strip" role="status"><CheckIcon /><span>{several ? "Imagens anexadas" : "Imagem anexada"} à conversa.</span></p>}
       {open && stopped && <p className="strip" role="status"><span className="signal" data-is="working" /><span>O servidor parou. A página recarrega quando ele voltar.</span></p>}
-      {open && !!others.length && (
+      {open && !mode && !!others.length && (
         <div className="ports">
           {others.map((s) => <button key={s.port} onClick={() => void go(`http://localhost:${s.port}/`)}>{s.port}<small>{s.process}</small></button>)}
         </div>

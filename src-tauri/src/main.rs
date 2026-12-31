@@ -5,6 +5,7 @@ mod agenda;
 mod awake;
 mod chat;
 mod claude;
+mod client;
 mod db;
 mod git;
 mod music;
@@ -173,7 +174,11 @@ fn main() {
             preview::preview_capture,
             preview::preview_close,
             preview::preview_point,
-            preview::preview_unpoint,
+            preview::preview_clean,
+            preview::preview_draw,
+            preview::preview_client,
+            preview::preview_errors,
+            client::client_visit,
             radio::radio_free,
             radio::radio_say,
             radio::radio_stop,

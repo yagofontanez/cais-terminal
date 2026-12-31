@@ -44,7 +44,7 @@ fn pick_voice() -> Option<ISpObjectToken> {
 }
 
 /// Returns when it finished talking. False when it was stopped halfway.
-pub fn say(text: &str) -> std::result::Result<bool, String> {
+pub fn say(text: &str, manner: super::Manner) -> std::result::Result<bool, String> {
     let mine = TURN.fetch_add(1, Ordering::SeqCst) + 1;
     with_com(|| {
         let token = pick_voice().ok_or(NO_VOICE)?;
@@ -52,6 +52,7 @@ pub fn say(text: &str) -> std::result::Result<bool, String> {
             unsafe {
                 let voice: ISpVoice = CoCreateInstance(&SpVoice, None, CLSCTX_ALL)?;
                 voice.SetVoice(&token)?;
+                voice.SetRate(manner.speed)?;
                 // As plain text, or a name could give orders to the voice
                 voice.Speak(&HSTRING::from(text), (SPF_ASYNC.0 | SPF_IS_NOT_XML.0) as u32, None)?;
                 let done = voice.SpeakCompleteEvent();

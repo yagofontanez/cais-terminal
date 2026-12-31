@@ -39,6 +39,13 @@ export const GlobeIcon = () => <Icon><circle cx="8" cy="8" r="5.500" /><path d="
 export const ScreensIcon = () => <Icon><rect x="1.750" y="5.750" width="3.500" height="7.500" rx="1" /><path d="M7.250 13.250h6a1 1 0 0 0 1-1v-8.500a1 1 0 0 0-1-1h-9a1 1 0 0 0-1 1" /><path d="M7.750 10.750h3.500" /></Icon>;
 export const DatabaseIcon = () => <Icon><ellipse cx="8" cy="4" rx="5" ry="1.900" /><path d="M3 4v8c0 1.050 2.240 1.900 5 1.900s5-.850 5-1.900V4M3 8c0 1.050 2.240 1.900 5 1.900S13 9.050 13 8" /></Icon>;
 export const CameraIcon = () => <Icon><path d="M2.500 5.750a1 1 0 0 1 1-1h1.750L6.250 3h3.500l1 1.750h1.750a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z" /><circle cx="8" cy="8.750" r="2.250" /></Icon>;
+export const TrashIcon = () => <Icon><path d="M3 4.750h10M6.250 4.500V3h3.500v1.500M4.500 4.750l.500 8.250h6l.500-8.250M6.750 7.250v3.500M9.250 7.250v3.500" /></Icon>;
+export const DrawIcon = () => <Icon><path d="m9.750 3.750 2.500 2.500M3 13l.750-3.250 7-7a1 1 0 0 1 1.400 0l1.100 1.100a1 1 0 0 1 0 1.400l-7 7z" /></Icon>;
+export const ArrowIcon = () => <Icon><path d="M3 13C4 8 7.500 5 12.750 4.250M9 2.750l4 1.500-2.250 3.500" /></Icon>;
+export const BoxIcon = () => <Icon><rect x="2.500" y="4" width="11" height="8" rx="1.500" /></Icon>;
+export const TextIcon = () => <Icon><path d="M3.500 4.750V3.500h9v1.250M8 3.500v9M6.250 12.500h3.500" /></Icon>;
+export const UndoIcon = () => <Icon><path d="M5.500 3 2.750 5.750 5.500 8.500M3 5.750h6.250a3.500 3.500 0 0 1 0 7H6" /></Icon>;
+export const ClientIcon = () => <Icon><path d="M13.500 7.250a5 5 0 0 1-5.500 5l-3.500 1.500.500-2.750a5 5 0 1 1 8.500-3.750z" /><path d="m6 5.500 1.250.500M10.750 5.500 9.500 6M6.500 9.250c.900-.800 2.100-.800 3 0" /></Icon>;
 export const PointIcon = () => <Icon><path d="M7 13.250 3 3l10.250 4-4.500 1.750z" /></Icon>;
 export const BackIcon = () => <Icon><path d="M9.500 3.750 5.250 8l4.250 4.250" /></Icon>;
 export const ForwardIcon = () => <Icon><path d="M6.500 3.750 10.750 8 6.500 12.250" /></Icon>;

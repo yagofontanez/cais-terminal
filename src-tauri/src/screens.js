@@ -92,6 +92,8 @@
     if (typeof data?.url === "string") {
       if (/^https?:/.test(data.url) && data.url !== location.href) location.assign(data.url);
     } else if (Array.isArray(data?.path)) {
+      // What is drawn here is about what is under it
+      if (window.__caisDraw?.busy?.()) return;
       // The same box can be elsewhere, or not exist, on another size of screen
       const el = data.main ? main() : at(data.path);
       if (!el) return;

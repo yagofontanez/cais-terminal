@@ -72,6 +72,25 @@ async function say(text: string): Promise<boolean> {
   }
 }
 
+/** The difficult client of the preview has the voice now, and the news wait. */
+let guest = false;
+/** True when it was said to the end. */
+export async function speakAs(who: string, text: string): Promise<boolean> {
+  if (air && air.is !== "failed") hangUp();
+  guest = true;
+  await setQuiet(true);
+  // Told to stop before it even started
+  if (!guest) return false;
+  return invoke<boolean>("radio_say", { text, who });
+}
+export function silence() {
+  if (!guest) return;
+  guest = false;
+  void invoke("radio_stop");
+  void setQuiet(false);
+  if (news.size) timer = window.setTimeout(announce, 1500);
+}
+
 function find(id: string) {
   for (const project of getState().projects) for (const pane of panesOf(project)) if (pane.id === id) return { project, pane };
   return null;
@@ -197,7 +216,7 @@ async function answer(said: string, to: NonNullable<OnAir["to"]>) {
 const news = new Map<string, News["is"]>();
 
 async function announce() {
-  if (air && air.is !== "failed") return; // hangUp calls again
+  if ((air && air.is !== "failed") || guest) return; // hangUp and silence call again
   const { info, ambient } = getState();
   const all = [...news].flatMap(([id, is]) => {
     const at = find(id);
@@ -206,7 +225,7 @@ async function announce() {
   });
   news.clear();
   if (!ambient.radio || !all.length || !(await invoke<boolean>("radio_free"))) return;
-  if (air && air.is !== "failed") return;
+  if ((air && air.is !== "failed") || guest) return;
   const target = all.findLast((n) => n.is === "waiting") ?? all.at(-1)!;
   const chat = chats.get(target.id);
   const ask = target.is === "waiting" ? chat?.asks[0] : undefined;
@@ -221,6 +240,7 @@ async function announce() {
 /** So the voice and its settings can be tried. */
 export const tryRadio = () => {
   if (air && air.is !== "failed") return hangUp();
+  silence();
   void speak("Rádio dos agentes no ar. Quando alguém terminar ou precisar de você, eu aviso.");
 };
 
